@@ -90,7 +90,7 @@
         <div class="truncate">
           <div class="flex items-center gap-2">
             <span class="font-extrabold tracking-tight text-base sm:text-lg text-[#f0f6fc]">SVIK VENDING</span>
-            <span class="hidden md:inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono bg-[#161b22] border border-[#30363d] text-[#8b949e]">STX Core v2.5</span>
+            <span class="hidden md:inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono bg-[#161b22] border border-[#30363d] text-[#8b949e]">STX Core v2.6</span>
           </div>
           <div class="flex items-center gap-1.5 text-xs text-[#22c55e]">
             <span class="w-2 h-2 rounded-full bg-[#22c55e] live-dot"></span>
@@ -167,38 +167,152 @@
     ];
 
     // =========================================================================
-    // СПРАВОЧНИК БАНКОВ ОТПРАВИТЕЛЯ ДЛЯ ДВУХ СЦЕНАРИЕВ ВОЗВРАТА ПО СБП
+    // ОФИЦИАЛЬНЫЕ КОДЫ БАНКОВ ПОЛУЧАТЕЛЕЙ В СБП (НСПК memberId)
+    // =========================================================================
+    const SBP_RECIPIENT_BANKS = {
+      'Озон Банк':     '100000000273',
+      'Сбербанк':      '100000000111',
+      'Т-Банк':        '100000000004',
+      'ОТП Банк':      '100000000018',
+      'Альфа-Банк':    '100000000008',
+      'ВТБ':           '100000000005',
+      'Яндекс Банк':   '100000000150',
+      'Газпромбанк':   '100000000001',
+      'Райффайзен':    '100000000007',
+      'Совкомбанк':    '100000000013'
+    };
+
+    function getRecipientMemberId(bankName) {
+      return SBP_RECIPIENT_BANKS[bankName] || '100000000111';
+    }
+
+    // Чистый номер 79XXXXXXXXX без неэкранированного "+" (иначе "+" в URL читается как пробел и телефон пропадает)
+    function getPhoneDigits11(phone) {
+      let digits = String(phone || '').replace(/\D/g, '');
+      if (digits.length === 10) digits = '7' + digits;
+      if (digits.length === 11 && digits.startsWith('8')) digits = '7' + digits.slice(1);
+      return digits;
+    }
+
+    function getPhoneEncodedPlus(phone) {
+      return '%2B' + getPhoneDigits11(phone);
+    }
+
+    // =========================================================================
+    // СПРАВОЧНИК БАНКОВ ОТПРАВИТЕЛЯ (ОТП БАНК ПО УМОЛЧАНИЮ + ТЕЛЕФОН + БАНК СБП + СУММА)
     // =========================================================================
     const SENDER_BANKS = {
+      otp: {
+        id: 'otp',
+        name: 'ОТП Банк',
+        webUrl: 'https://online.otpbank.ru/',
+        buildLink: (phone, amount, memberId) => {
+          const p11 = getPhoneDigits11(phone);
+          return `https://online.otpbank.ru/payments/transfers/sbp?phone=${p11}&amount=${amount}&bankId=${memberId}`;
+        },
+        buildQr: (phone, amount, memberId) => {
+          const p11 = getPhoneDigits11(phone);
+          return `https://online.otpbank.ru/payments/transfers/sbp?phone=${p11}&amount=${amount}&bankId=${memberId}`;
+        },
+        qrHint: 'Откройте сканер в приложении ОТП Банк или камеру телефона'
+      },
       tbank: {
         id: 'tbank',
         name: 'Т-Банк',
-        buildLink: (cleanPhone, amount) => `tinkoffbank://Main/PayByMobileNumber?number=${cleanPhone}&amount=${amount}`,
+        webUrl: 'https://www.tbank.ru/mybank/payments/transfers/by-phone/',
+        buildLink: (phone, amount, memberId) => {
+          const pPlus = getPhoneEncodedPlus(phone);
+          return `tinkoffbank://Main/PayByMobileNumber?number=${pPlus}&amount=${amount}&bankMemberId=${memberId}`;
+        },
+        buildQr: (phone, amount, memberId) => {
+          const pPlus = getPhoneEncodedPlus(phone);
+          return `https://www.tbank.ru/mybank/payments/transfers/by-phone/?number=${pPlus}&amount=${amount}&bankMemberId=${memberId}`;
+        },
         qrHint: 'Откройте сканер в приложении Т-Банк или камеру телефона'
       },
       sber: {
         id: 'sber',
         name: 'Сбербанк',
-        buildLink: (cleanPhone, amount) => `sberbankonline://payments/p2p?phone=${cleanPhone}&amount=${amount}`,
+        webUrl: 'https://online.sberbank.ru/',
+        buildLink: (phone, amount, memberId) => {
+          const p11 = getPhoneDigits11(phone);
+          return `sberbankonline://payments/p2p?phone=${p11}&amount=${amount}&bankId=${memberId}`;
+        },
+        buildQr: (phone, amount, memberId) => {
+          const p11 = getPhoneDigits11(phone);
+          return `https://www.sberbank.com/sms/pbpn?requisiteNumber=${p11}&amount=${amount}&bankId=${memberId}`;
+        },
         qrHint: 'Наведите камеру телефона или сканер СберБанк Онлайн'
       },
       alfa: {
         id: 'alfa',
         name: 'Альфа-Банк',
-        buildLink: (cleanPhone, amount) => `alfabank://sbp_transfer?phone=${cleanPhone}&amount=${amount}`,
+        webUrl: 'https://web.alfabank.ru/',
+        buildLink: (phone, amount, memberId) => {
+          const p11 = getPhoneDigits11(phone);
+          return `alfabank://sbp_transfer?phone=${p11}&amount=${amount}&bankMemberId=${memberId}`;
+        },
+        buildQr: (phone, amount, memberId) => {
+          const p11 = getPhoneDigits11(phone);
+          return `alfabank://sbp_transfer?phone=${p11}&amount=${amount}&bankMemberId=${memberId}`;
+        },
         qrHint: 'Откройте сканер в Альфа-Мобайл или камеру смартфона'
       },
       vtb: {
         id: 'vtb',
         name: 'ВТБ',
-        buildLink: (cleanPhone, amount) => `vtb://payments/sbp?phone=${cleanPhone}&amount=${amount}`,
+        webUrl: 'https://online.vtb.ru/',
+        buildLink: (phone, amount, memberId) => {
+          const p11 = getPhoneDigits11(phone);
+          return `vtb://payments/sbp?phone=${p11}&amount=${amount}&memberId=${memberId}`;
+        },
+        buildQr: (phone, amount, memberId) => {
+          const p11 = getPhoneDigits11(phone);
+          return `vtb://payments/sbp?phone=${p11}&amount=${amount}&memberId=${memberId}`;
+        },
         qrHint: 'Наведите камеру телефона или сканер ВТБ Онлайн'
       },
       ozon: {
         id: 'ozon',
         name: 'Озон Банк',
-        buildLink: (cleanPhone, amount) => `https://finance.ozon.ru/apps/sbp/transfer?phone=${cleanPhone}&amount=${amount}`,
+        webUrl: 'https://finance.ozon.ru/',
+        buildLink: (phone, amount, memberId) => {
+          const p11 = getPhoneDigits11(phone);
+          return `https://finance.ozon.ru/apps/sbp/transfer?phone=${p11}&amount=${amount}&bankId=${memberId}`;
+        },
+        buildQr: (phone, amount, memberId) => {
+          const p11 = getPhoneDigits11(phone);
+          return `https://finance.ozon.ru/apps/sbp/transfer?phone=${p11}&amount=${amount}&bankId=${memberId}`;
+        },
         qrHint: 'Наведите камеру смартфона для перехода в Озон Банк'
+      },
+      yandex: {
+        id: 'yandex',
+        name: 'Яндекс Пэй',
+        webUrl: 'https://bank.yandex.ru/',
+        buildLink: (phone, amount, memberId) => {
+          const p11 = getPhoneDigits11(phone);
+          return `https://bank.yandex.ru/pay/sbp?phone=${p11}&amount=${amount}&bankId=${memberId}`;
+        },
+        buildQr: (phone, amount, memberId) => {
+          const p11 = getPhoneDigits11(phone);
+          return `https://bank.yandex.ru/pay/sbp?phone=${p11}&amount=${amount}&bankId=${memberId}`;
+        },
+        qrHint: 'Наведите камеру телефона для перехода в Яндекс Пэй'
+      },
+      gpb: {
+        id: 'gpb',
+        name: 'Газпромбанк',
+        webUrl: 'https://ib.online.gpb.ru/',
+        buildLink: (phone, amount, memberId) => {
+          const p11 = getPhoneDigits11(phone);
+          return `https://ib.online.gpb.ru/sbp/transfer?phone=${p11}&amount=${amount}&memberId=${memberId}`;
+        },
+        buildQr: (phone, amount, memberId) => {
+          const p11 = getPhoneDigits11(phone);
+          return `https://ib.online.gpb.ru/sbp/transfer?phone=${p11}&amount=${amount}&memberId=${memberId}`;
+        },
+        qrHint: 'Наведите камеру телефона или сканер Газпромбанка'
       }
     };
 
@@ -208,7 +322,7 @@
     const INITIAL_STATE = {
       activeTab: 'traffic',        // traffic | tickets | stock | visits | points
       trafficFilter: 'all',        // all | warning | danger | ok
-      senderBank: 'tbank',         // tbank | sber | alfa | vtb | ozon
+      senderBank: 'otp',           // otp | tbank | sber | alfa | vtb | ozon | yandex | gpb
       refundScenarioMode: 'auto',  // auto | pc | mobile
       stockPeriod: 'month',        // month | year | fiveYears
       stockMachineFilter: 'all',
@@ -264,8 +378,8 @@
           lastNfc: 'Вчера, 17:20 (Денис)',
           filterKhLeft: 48,
           levels: {
-            water:  { current: 7, max: 38, unit: 'л' },      // ~18%
-            beans:  { current: 1.0, max: 4.5, unit: 'кг' },   // ~22%
+            water:  { current: 7, max: 38, unit: 'л' },
+            beans:  { current: 1.0, max: 4.5, unit: 'кг' },
             cups:   { current: 215, max: 400, unit: 'шт' },
             milk:   { current: 1.4, max: 2.5, unit: 'кг' }
           },
@@ -344,11 +458,12 @@
           amount: 150,
           drink: 'Капучино 300 мл',
           recipientBank: 'Озон Банк',
+          recipientMemberId: '100000000273',
           recipientColor: '#005bff',
           phone: '+7 (916) 482-19-74',
           timeAgo: '9 мин назад',
           antiFraud: '1-е обращение за 30 дн.',
-          status: 'pending', // pending | resolved
+          status: 'pending',
           resolvedAt: null
         },
         {
@@ -360,6 +475,7 @@
           amount: 180,
           drink: 'Латте Карамель 300 мл',
           recipientBank: 'Сбербанк',
+          recipientMemberId: '100000000111',
           recipientColor: '#22c55e',
           phone: '+7 (926) 715-03-88',
           timeAgo: '34 мин назад',
@@ -426,11 +542,16 @@
       ]
     };
 
-    let state = JSON.parse(localStorage.getItem('svik_admin_v2_state')) || JSON.parse(JSON.stringify(INITIAL_STATE));
+    const STORAGE_KEY = 'svik_admin_v2_6_state';
+    let state = JSON.parse(localStorage.getItem(STORAGE_KEY)) || JSON.parse(JSON.stringify(INITIAL_STATE));
+
+    if (!SENDER_BANKS[state.senderBank]) {
+      state.senderBank = 'otp';
+    }
 
     function saveState() {
       try {
-        localStorage.setItem('svik_admin_v2_state', JSON.stringify(state));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       } catch (e) {}
     }
 
@@ -492,25 +613,38 @@
         el.style.transform = 'translateY(-6px)';
         el.style.transition = 'all 0.2s ease';
         setTimeout(() => el.remove(), 220);
-      }, 4200);
+      }, 4500);
     }
 
-    // Безопасное копирование телефона в буфер (страховка при переходе в банк)
-    function silentCopyPhone(phoneText) {
+    // Надёжное копирование в буфер обмена (Clipboard API + запасной textarea)
+    function copyTextSafe(text, notifyLabel = '') {
+      const clean = String(text || '');
+      const done = () => {
+        if (notifyLabel) {
+          showToast(notifyLabel, 'info', clean);
+        }
+      };
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(clean).then(done).catch(() => {
+          fallbackCopy(clean);
+          done();
+        });
+      } else {
+        fallbackCopy(clean);
+        done();
+      }
+    }
+
+    function fallbackCopy(text) {
       const ta = document.createElement('textarea');
-      ta.value = phoneText;
+      ta.value = text;
       ta.style.position = 'fixed';
       ta.style.opacity = '0';
       document.body.appendChild(ta);
+      ta.focus();
       ta.select();
-      try {
-        document.execCommand('copy');
-      } catch (e) {}
+      try { document.execCommand('copy'); } catch (e) {}
       document.body.removeChild(ta);
-    }
-
-    function normalizePhone(phone) {
-      return phone.replace(/[^\d+]/g, '');
     }
 
     // =========================================================================
@@ -528,6 +662,7 @@
           amount: 170,
           drink: 'Протеиновый шейк Ваниль',
           recipientBank: 'Т-Банк',
+          recipientMemberId: '100000000004',
           recipientColor: '#f59e0b',
           phone: '+7 (903) 519-44-12'
         },
@@ -538,9 +673,22 @@
           issue: 'Налил половину порции и выдал ошибку',
           amount: 150,
           drink: 'Американо со сливками',
-          recipientBank: 'Озон Банк',
-          recipientColor: '#005bff',
+          recipientBank: 'ОТП Банк',
+          recipientMemberId: '100000000018',
+          recipientColor: '#c4ff0e',
           phone: '+7 (915) 882-61-09'
+        },
+        {
+          machineId: '04',
+          machineLabel: '№04 Автоцентр «М4», Ступино',
+          model: 'Jetinno JL220',
+          issue: 'Не налил молоко в капучино',
+          amount: 160,
+          drink: 'Капучино 300 мл',
+          recipientBank: 'Озон Банк',
+          recipientMemberId: '100000000273',
+          recipientColor: '#005bff',
+          phone: '+7 (925) 314-77-20'
         }
       ];
       const pick = variants[simTicketSeq % variants.length];
@@ -607,7 +755,7 @@
               height: size,
               colorDark: '#010409',
               colorLight: '#ffffff',
-              correctLevel: QRCode.CorrectLevel.M
+              correctLevel: QRCode.CorrectLevel.L
             });
           } catch (e) {
             el.innerHTML = buildFallbackQrSvg(payload, size);
@@ -999,27 +1147,58 @@
     }
 
     // =========================================================================
-    // ВКЛАДКА 2: «ЗАЯВКИ И ВОЗВРАТЫ СБП» (ДВА СЦЕНАРИЯ: QR НА ПК И ПЕРЕХОД В БАНК НА ТЕЛЕФОНЕ)
+    // ВКЛАДКА 2: «ЗАЯВКИ И ВОЗВРАТЫ СБП» (ОТП БАНК + QR + ПЕРЕХОД В БАНК + ВЕБ-ОТКАТ)
     // =========================================================================
     function handleMobileBankJump(ticketId) {
       const t = state.sbpRefunds.find(x => x.id === ticketId);
       if (!t) return;
-      const bank = SENDER_BANKS[state.senderBank] || SENDER_BANKS.tbank;
-      const cleanPhone = normalizePhone(t.phone);
-      const deepLink = bank.buildLink(cleanPhone, t.amount);
+      const bank = SENDER_BANKS[state.senderBank] || SENDER_BANKS.otp;
+      const memberId = t.recipientMemberId || getRecipientMemberId(t.recipientBank);
+      const cleanPhone11 = getPhoneDigits11(t.phone);
+      const deepLink = bank.buildLink(t.phone, t.amount, memberId);
 
-      // Страхующее автокопирование номера телефона в буфер
-      silentCopyPhone(t.phone);
+      // Страхующее автокопирование номера в буфер обмена
+      copyTextSafe('+' + cleanPhone11);
       showToast(
         `Открываем ${bank.name} (${t.amount} ₽)...`,
         'warning',
-        `Номер ${t.phone} на всякий случай скопирован в буфер`
+        `Номер +${cleanPhone11} скопирован • Банк получателя: ${t.recipientBank}`
       );
 
-      // Пытаемся открыть приложение банка по deep link
+      // HTTPS-ссылки (ОТП Банк, Озон, Яндекс, ГПБ) открываются прямо: если приложение стоит — перехватит Android, если нет — откроется веб-банк
+      if (deepLink.startsWith('https://')) {
+        window.open(deepLink, '_blank');
+        return;
+      }
+
+      // Кастомные схемы (tinkoffbank://, sberbankonline:// и т.д.) с авто-откатом в веб-версию, если приложение не установлено
+      const startedAt = Date.now();
+      window.location.href = deepLink;
+
       setTimeout(() => {
-        window.location.href = deepLink;
-      }, 180);
+        if (!document.hidden && Date.now() - startedAt < 2200) {
+          showToast(
+            `Приложение ${bank.name} не установлено`,
+            'info',
+            `Открываем веб-банк ${bank.name} — номер +${cleanPhone11} уже в буфере`
+          );
+          window.open(bank.webUrl, '_blank');
+        }
+      }, 1300);
+    }
+
+    function openWebBankFallback(ticketId) {
+      const t = state.sbpRefunds.find(x => x.id === ticketId);
+      if (!t) return;
+      const bank = SENDER_BANKS[state.senderBank] || SENDER_BANKS.otp;
+      const cleanPhone11 = getPhoneDigits11(t.phone);
+      copyTextSafe('+' + cleanPhone11);
+      showToast(
+        `Открыта веб-версия ${bank.name}`,
+        'info',
+        `Номер +${cleanPhone11} скопирован • Сумма: ${t.amount} ₽ • ${t.recipientBank}`
+      );
+      window.open(bank.webUrl, '_blank');
     }
 
     function markRefundDone(ticketId) {
@@ -1028,7 +1207,6 @@
       t.status = 'resolved';
       t.resolvedAt = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 
-      // Снимаем красный статус с точки №04, если открытых СБП по ней больше нет
       const stillPendingOnMachine = state.sbpRefunds.some(r => r.machineId === t.machineId && r.status === 'pending');
       if (!stillPendingOnMachine) {
         const m = state.machines.find(x => x.id === t.machineId);
@@ -1049,12 +1227,11 @@
     }
 
     function renderTicketsTab() {
-      const bank = SENDER_BANKS[state.senderBank] || SENDER_BANKS.tbank;
+      const bank = SENDER_BANKS[state.senderBank] || SENDER_BANKS.otp;
       const pending = state.sbpRefunds.filter(r => r.status === 'pending');
       const resolved = state.sbpRefunds.filter(r => r.status === 'resolved');
-      const mode = state.refundScenarioMode; // auto | pc | mobile
+      const mode = state.refundScenarioMode;
 
-      // Видимость блоков сценариев в зависимости от переключателя режима
       const pcVisibilityClass = mode === 'pc' ? 'flex' : mode === 'mobile' ? 'hidden' : 'hidden md:flex';
       const mobileVisibilityClass = mode === 'mobile' ? 'block' : mode === 'pc' ? 'hidden' : 'block md:hidden';
 
@@ -1071,7 +1248,7 @@
               </select>
             </div>
 
-            <!-- Переключатель двух сценариев для удобной проверки на любом экране -->
+            <!-- Переключатель двух сценариев -->
             <div class="flex items-center gap-1.5 bg-[#010409] p-1 rounded-xl border border-[#30363d] self-start lg:self-auto overflow-x-auto max-w-full">
               ${[
                 { id: 'auto',   label: 'Авто (по экрану)' },
@@ -1089,7 +1266,7 @@
           <section class="space-y-3.5">
             <div class="flex items-center justify-between">
               <h2 class="text-base sm:text-lg font-extrabold text-[#f0f6fc] flex items-center gap-2">
-                <span>💸 Возвраты по СБП без ручного ввода</span>
+                <span>💸 Возвраты по СБП</span>
                 <span class="px-2 py-0.5 rounded-full text-xs font-bold bg-[#ef4444]/20 text-[#ef4444] border border-[#ef4444]/40">${pending.length}</span>
               </h2>
             </div>
@@ -1101,8 +1278,9 @@
             ` : `
               <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 ${pending.map(t => {
-                  const cleanPhone = normalizePhone(t.phone);
-                  const bankDeepLink = bank.buildLink(cleanPhone, t.amount);
+                  const memberId = t.recipientMemberId || getRecipientMemberId(t.recipientBank);
+                  const cleanPhone11 = getPhoneDigits11(t.phone);
+                  const qrPayload = bank.buildQr(t.phone, t.amount, memberId);
                   return `
                     <div class="bg-[#0d1117] border border-[#f59e0b]/45 rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 shadow-xl">
                       <div class="space-y-3">
@@ -1127,40 +1305,51 @@
                           ⚠️ ${t.issue}
                         </div>
 
-                        <!-- Крупный бейдж банка получателя и номера -->
+                        <!-- Крупный бейдж банка получателя и кликабельный номер -->
                         <div class="bg-[#161b22] border border-[#30363d] rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
-                          <div>
-                            <div class="text-[11px] text-[#8b949e]">Телефон клиента</div>
-                            <div class="font-mono font-bold text-sm sm:text-base text-[#f0f6fc]">${t.phone}</div>
+                          <div onclick="copyTextSafe('+${cleanPhone11}', 'Номер телефона скопирован')" class="cursor-pointer group">
+                            <div class="text-[11px] text-[#8b949e] flex items-center gap-1">
+                              <span>Телефон клиента</span>
+                              <span class="text-[#f59e0b] text-[10px]">(тап — скопировать)</span>
+                            </div>
+                            <div class="font-mono font-bold text-sm sm:text-base text-[#f0f6fc] group-hover:text-[#f59e0b] transition">${t.phone}</div>
                           </div>
                           <div class="px-3 py-1.5 rounded-xl bg-[#010409] border border-[#f59e0b]/40 text-right">
-                            <div class="text-[10px] uppercase tracking-wider text-[#8b949e]">Банк получателя</div>
+                            <div class="text-[10px] uppercase tracking-wider text-[#8b949e]">Банк получателя (СБП)</div>
                             <div class="text-xs sm:text-sm font-extrabold text-[#f0f6fc] flex items-center justify-end gap-1.5">
                               <span class="w-2.5 h-2.5 rounded-full" style="background:${t.recipientColor}"></span>
                               <span>${t.recipientBank}</span>
                             </div>
+                            <div class="text-[10px] font-mono text-[#8b949e]">ID: ${memberId}</div>
                           </div>
                         </div>
 
                         <!-- СЦЕНАРИЙ 1: ПК / ПЛАНШЕТ -> СКАНИРОВАТЬ ГОТОВЫЙ QR-КОД -->
                         <div class="${pcVisibilityClass} flex-col sm:flex-row items-center gap-4 bg-[#010409] border border-[#30363d] rounded-2xl p-3.5">
-                          <div class="qr-box bg-white p-2 rounded-xl shrink-0" data-qr-payload="${bankDeepLink}" data-qr-size="124"></div>
-                          <div class="text-center sm:text-left space-y-1.5">
-                            <span class="inline-block px-2 py-0.5 rounded bg-[#f59e0b]/15 text-[#f59e0b] font-mono text-[11px] font-bold">Сценарий 1 • Экран ПК</span>
-                            <div class="text-xs font-bold text-[#f0f6fc]">Наведите камеру телефона или сканер банка (${bank.name})</div>
-                            <p class="text-[11px] text-[#8b949e] leading-snug">
-                              Номер <span class="font-mono text-[#f0f6fc]">${t.phone}</span> и сумма <span class="font-mono text-[#f59e0b] font-bold">${t.amount} ₽</span> подставятся сразу — выберите <strong class="text-[#f0f6fc]">${t.recipientBank}</strong>.
-                            </p>
+                          <div class="qr-box bg-white p-2 rounded-xl shrink-0" data-qr-payload="${qrPayload}" data-qr-size="132"></div>
+                          <div class="text-center sm:text-left space-y-1.5 min-w-0">
+                            <span class="inline-block px-2 py-0.5 rounded bg-[#f59e0b]/15 text-[#f59e0b] font-mono text-[11px] font-bold">Сценарий 1 • QR для ${bank.name}</span>
+                            <div class="text-xs font-bold text-[#f0f6fc]">${bank.qrHint}</div>
+                            <div class="text-[11px] text-[#8b949e] leading-snug space-y-0.5">
+                              <div>Зашито в QR: <span class="font-mono text-[#f0f6fc]">+${cleanPhone11}</span> • <span class="font-mono text-[#f59e0b] font-bold">${t.amount} ₽</span></div>
+                              <div>Банк СБП: <strong class="text-[#f0f6fc]">${t.recipientBank}</strong> (<span class="font-mono">${memberId}</span>)</div>
+                            </div>
+                            <div class="text-[10px] text-[#8b949e]/90 pt-1 border-t border-[#30363d]/60 leading-snug">
+                              ⓘ Часть банков по правилам антифрода ЦБ принимает из стороннего QR только сумму — для 100% автовыплаты в 1 клик на боевом сервере подключается API СБП B2C.
+                            </div>
                           </div>
                         </div>
 
-                        <!-- СЦЕНАРИЙ 2: СМАРТФОН -> ПРЯМОЙ ПЕРЕХОД В ПРИЛОЖЕНИЕ БАНКА -->
-                        <div class="${mobileVisibilityClass} space-y-1.5">
+                        <!-- СЦЕНАРИЙ 2: СМАРТФОН -> ПРЯМОЙ ПЕРЕХОД В ПРИЛОЖЕНИЕ ИЛИ ВЕБ-БАНК -->
+                        <div class="${mobileVisibilityClass} space-y-2">
                           <button onclick="handleMobileBankJump('${t.id}')" class="w-full py-3.5 px-4 rounded-xl bg-[#f59e0b] hover:bg-[#d97706] active:scale-[0.99] text-[#010409] font-extrabold text-sm transition flex items-center justify-center gap-2 shadow-lg shadow-[#f59e0b]/20 cursor-pointer">
-                            <span>Перевести ${t.amount} ₽ в ${bank.name} →</span>
+                            <span>Перевести ${t.amount} ₽ через ${bank.name} →</span>
                           </button>
-                          <div class="text-[11px] text-center text-[#8b949e]">
-                            Откроет ${bank.name} с суммой и телефоном (номер также скопируется в буфер)
+                          <div class="flex items-center justify-between gap-2 text-[11px] px-1">
+                            <span class="text-[#8b949e]">Номер <span class="font-mono text-[#f0f6fc]">+${cleanPhone11}</span> скопируется сам</span>
+                            <button onclick="openWebBankFallback('${t.id}')" class="text-[#f59e0b] hover:underline font-semibold shrink-0 cursor-pointer">
+                              Открыть веб-банк ↗
+                            </button>
                           </div>
                         </div>
                       </div>
@@ -1437,7 +1626,7 @@
     // ВКЛАДКА 4: «ВИЗИТЫ И ЗАГРУЗКА (NFC)» + КОНСТРУКТОР ВЫПАДАЮЩЕГО СПИСКА
     // =========================================================================
     let loggerDraft = {
-      mode: 'visit', // visit | task
+      mode: 'visit',
       machineId: '02',
       tech: 'Женя',
       selectedActionId: 'water',
@@ -1505,7 +1694,6 @@
 
     function submitActionLogger(e) {
       e.preventDefault();
-      // Если пользователь выбрал пункт в селекте, но забыл нажать "+ Добавить позицию" — добавим автоматически
       if (loggerDraft.items.length === 0) {
         addPresetItemToDraft();
       }
@@ -1536,7 +1724,6 @@
         return;
       }
 
-      // Режим фиксации визита и загрузки (обновляем остатки точки, склад и 5-летний журнал)
       loggerDraft.items.forEach(item => {
         if (item.actionId === 'water') {
           const liters = item.qty * 19;
@@ -1588,7 +1775,6 @@
         });
       });
 
-      // Если воду и зерно пополнили — снимаем жёлтое предупреждение
       if (machine.status === 'warning' && machine.levels.water.current >= 15 && machine.levels.beans.current >= 1.5) {
         machine.status = 'ok';
         machine.statusText = 'Работает штатно';
