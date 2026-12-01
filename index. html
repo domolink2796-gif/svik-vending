@@ -1,0 +1,1964 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SVIK VENDING — Пульт управления сетью</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            bgBase: '#010409',
+            bgCard: '#0d1117',
+            bgElevated: '#161b22',
+            borderMain: '#30363d',
+            accentGold: '#f59e0b',
+            accentGoldHover: '#d97706',
+            statusGreen: '#22c55e',
+            statusRed: '#ef4444',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+    body {
+      background-color: #010409;
+      color: #f0f6fc;
+      font-family: 'Inter', system-ui, sans-serif;
+      overflow-x: hidden;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #010409; }
+    ::-webkit-scrollbar-thumb { background: #30363d; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #484f58; }
+
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(1.2); }
+    }
+    .live-dot { animation: pulseDot 2s infinite ease-in-out; }
+
+    @keyframes slideUp {
+      from { transform: translateY(14px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .animate-slide-up { animation: slideUp 0.2s ease-out forwards; }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Контейнер QRCode.js */
+    .qr-box img, .qr-box canvas {
+      display: block;
+      margin: 0 auto;
+      border-radius: 8px;
+    }
+  </style>
+</head>
+<body class="bg-[#010409] text-[#f0f6fc] min-h-screen flex flex-col">
+
+  <!-- ВЕРХНЯЯ ПАНЕЛЬ (ШАПКА) -->
+  <header class="sticky top-0 z-40 bg-[#010409]/95 backdrop-blur border-b border-[#30363d]">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2">
+      <!-- Логотип -->
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-[#f59e0b]/15 border border-[#f59e0b]/40 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5 text-[#f59e0b]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M18 8h1a4 4 0 0 1 0 8h-1"/>
+            <path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/>
+            <line x1="6" y1="1" x2="6" y2="4"/>
+            <line x1="10" y1="1" x2="10" y2="4"/>
+            <line x1="14" y1="1" x2="14" y2="4"/>
+          </svg>
+        </div>
+        <div class="truncate">
+          <div class="flex items-center gap-2">
+            <span class="font-extrabold tracking-tight text-base sm:text-lg text-[#f0f6fc]">SVIK VENDING</span>
+            <span class="hidden md:inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono bg-[#161b22] border border-[#30363d] text-[#8b949e]">STX Core v2.5</span>
+          </div>
+          <div class="flex items-center gap-1.5 text-xs text-[#22c55e]">
+            <span class="w-2 h-2 rounded-full bg-[#22c55e] live-dot"></span>
+            <span class="font-medium">Сервер на связи • Live WS</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Кнопки симуляции и сброса -->
+      <div class="flex items-center gap-2 shrink-0">
+        <button onclick="simulateIncomingTicket()" class="px-3 py-2 sm:px-3.5 sm:py-2 rounded-xl bg-[#f59e0b] hover:bg-[#d97706] active:scale-[0.98] text-[#010409] font-bold text-xs sm:text-sm transition flex items-center gap-1.5 shadow-lg shadow-[#f59e0b]/15 cursor-pointer">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <path d="M12 5v14M5 12h14"/>
+          </svg>
+          <span>Тест: заявка клиента</span>
+        </button>
+        <button onclick="resetDemoData()" title="Сбросить демо-данные" class="p-2 sm:px-3 sm:py-2 rounded-xl bg-[#0d1117] hover:bg-[#161b22] border border-[#30363d] text-[#8b949e] hover:text-[#f0f6fc] text-xs font-medium transition flex items-center gap-1.5 cursor-pointer">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+            <path d="M3 3v5h5"/>
+          </svg>
+          <span class="hidden sm:inline">Сброс</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- ДЕСКТОП НАВИГАЦИЯ -->
+    <nav class="hidden md:block border-t border-[#30363d]/70 bg-[#0d1117]/80">
+      <div class="max-w-7xl mx-auto px-6 flex items-center gap-2 py-2" id="desktopNav"></div>
+    </nav>
+  </header>
+
+  <!-- ОСНОВНОЙ КОНТЕНТ -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 pt-4 pb-24 md:pb-10" id="appRoot"></main>
+
+  <!-- НИЖНЯЯ МОБИЛЬНАЯ НАВИГАЦИЯ -->
+  <nav class="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0d1117]/95 backdrop-blur border-t border-[#30363d]">
+    <div class="grid grid-cols-5 h-16" id="mobileNav"></div>
+  </nav>
+
+  <!-- МОДАЛЬНОЕ ОКНО ДЕТАЛЕЙ АВТОМАТА -->
+  <div id="machineModal" class="fixed inset-0 z-50 hidden">
+    <div class="absolute inset-0 bg-black/75 backdrop-blur-xs" onclick="closeMachineModal()"></div>
+    <div class="relative z-10 h-full md:h-auto md:max-h-[92vh] md:my-6 md:mx-auto md:max-w-3xl bg-[#0d1117] md:border md:border-[#30363d] md:rounded-2xl flex flex-col overflow-hidden shadow-2xl animate-slide-up">
+      <div id="machineModalContent" class="flex-1 overflow-y-auto p-4 sm:p-6"></div>
+    </div>
+  </div>
+
+  <!-- УНИВЕРСАЛЬНОЕ МОДАЛЬНОЕ ОКНО (ВИЗИТ/ЗАДАЧА/СКЛАД/ФОТО) -->
+  <div id="genericModal" class="fixed inset-0 z-50 hidden">
+    <div class="absolute inset-0 bg-black/75 backdrop-blur-xs" onclick="closeGenericModal()"></div>
+    <div class="relative z-10 max-w-xl w-[94%] mx-auto my-6 sm:my-10 bg-[#0d1117] border border-[#30363d] rounded-2xl p-4 sm:p-6 shadow-2xl animate-slide-up max-h-[90vh] overflow-y-auto">
+      <div id="genericModalContent"></div>
+    </div>
+  </div>
+
+  <!-- TOAST УВЕДОМЛЕНИЯ -->
+  <div id="toastContainer" class="fixed top-20 right-3 sm:right-6 z-50 flex flex-col gap-2 max-w-[92vw] sm:max-w-sm pointer-events-none"></div>
+
+  <script>
+    // =========================================================================
+    // СПРАВОЧНИК СТАНДАРТНЫХ ДЕЙСТВИЙ И ИНГРЕДИЕНТОВ (ДЛЯ ВЫПАДАЮЩЕГО СПИСКА)
+    // =========================================================================
+    const PRESET_ACTIONS = [
+      { id: 'water',       label: 'Поменять воду (бутыли 19 л)',             unit: 'шт',  defaultQty: 2,   step: 1,   type: 'ingredient', key: 'water' },
+      { id: 'beans',       label: 'Засыпать зерно (кг)',                      unit: 'кг',  defaultQty: 2,   step: 0.5, type: 'ingredient', key: 'beans' },
+      { id: 'cups',        label: 'Загрузить стаканы (шт)',                   unit: 'шт',  defaultQty: 150, step: 50,  type: 'ingredient', key: 'cups' },
+      { id: 'milk',        label: 'Засыпать сухое молоко / сливки (кг)',      unit: 'кг',  defaultQty: 1,   step: 0.5, type: 'ingredient', key: 'milk' },
+      { id: 'cocoa',       label: 'Засыпать какао / шоколад (кг)',            unit: 'кг',  defaultQty: 1,   step: 0.5, type: 'ingredient', key: 'cocoa' },
+      { id: 'filter',      label: 'Заменить фильтр воды (сброс KH)',          unit: 'шт',  defaultQty: 1,   step: 1,   type: 'service',    key: 'filter' },
+      { id: 'flush_mixer', label: 'Промывка миксеров и молочной трассы',      unit: 'раз', defaultQty: 1,   step: 1,   type: 'service',    key: 'flush_mixer' },
+      { id: 'clean_brew',  label: 'Чистка кофемолки и заварочного блока',     unit: 'раз', defaultQty: 1,   step: 1,   type: 'service',    key: 'clean_brew' },
+      { id: 'reboot',      label: 'Перезагрузка терминала / автомата',        unit: 'раз', defaultQty: 1,   step: 1,   type: 'service',    key: 'reboot' }
+    ];
+
+    // =========================================================================
+    // СПРАВОЧНИК БАНКОВ ОТПРАВИТЕЛЯ ДЛЯ ДВУХ СЦЕНАРИЕВ ВОЗВРАТА ПО СБП
+    // =========================================================================
+    const SENDER_BANKS = {
+      tbank: {
+        id: 'tbank',
+        name: 'Т-Банк',
+        buildLink: (cleanPhone, amount) => `tinkoffbank://Main/PayByMobileNumber?number=${cleanPhone}&amount=${amount}`,
+        qrHint: 'Откройте сканер в приложении Т-Банк или камеру телефона'
+      },
+      sber: {
+        id: 'sber',
+        name: 'Сбербанк',
+        buildLink: (cleanPhone, amount) => `sberbankonline://payments/p2p?phone=${cleanPhone}&amount=${amount}`,
+        qrHint: 'Наведите камеру телефона или сканер СберБанк Онлайн'
+      },
+      alfa: {
+        id: 'alfa',
+        name: 'Альфа-Банк',
+        buildLink: (cleanPhone, amount) => `alfabank://sbp_transfer?phone=${cleanPhone}&amount=${amount}`,
+        qrHint: 'Откройте сканер в Альфа-Мобайл или камеру смартфона'
+      },
+      vtb: {
+        id: 'vtb',
+        name: 'ВТБ',
+        buildLink: (cleanPhone, amount) => `vtb://payments/sbp?phone=${cleanPhone}&amount=${amount}`,
+        qrHint: 'Наведите камеру телефона или сканер ВТБ Онлайн'
+      },
+      ozon: {
+        id: 'ozon',
+        name: 'Озон Банк',
+        buildLink: (cleanPhone, amount) => `https://finance.ozon.ru/apps/sbp/transfer?phone=${cleanPhone}&amount=${amount}`,
+        qrHint: 'Наведите камеру смартфона для перехода в Озон Банк'
+      }
+    };
+
+    // =========================================================================
+    // НАЧАЛЬНОЕ СОСТОЯНИЕ СИСТЕМЫ SVIK VENDING
+    // =========================================================================
+    const INITIAL_STATE = {
+      activeTab: 'traffic',        // traffic | tickets | stock | visits | points
+      trafficFilter: 'all',        // all | warning | danger | ok
+      senderBank: 'tbank',         // tbank | sber | alfa | vtb | ozon
+      refundScenarioMode: 'auto',  // auto | pc | mobile
+      stockPeriod: 'month',        // month | year | fiveYears
+      stockMachineFilter: 'all',
+      warehouse: {
+        beans: 46.5,
+        cups: 3200,
+        waterBottles: 32,
+        milk: 21.0,
+        cocoa: 14.0,
+        filters: 8
+      },
+      machines: [
+        {
+          id: '01',
+          code: '/m/01',
+          name: '№01 Фитнес-центр',
+          address: 'Михнево, ул. Старомихневская, 33',
+          model: 'Jetinno JL24 + Милкшейкер',
+          status: 'ok',
+          statusText: 'Работает штатно',
+          todayRevenue: 7450,
+          todayCups: 42,
+          network: 'Wi-Fi 5 ГГц • Отлично',
+          terminal: 'Vendista v3 • Онлайн',
+          lastNfc: 'Сегодня, 09:40 (Женя)',
+          filterKhLeft: 74,
+          levels: {
+            water:  { current: 32, max: 38, unit: 'л' },
+            beans:  { current: 3.5, max: 4.0, unit: 'кг' },
+            cups:   { current: 260, max: 300, unit: 'шт' },
+            milk:   { current: 1.8, max: 2.0, unit: 'кг' }
+          },
+          pins: { tech: 'test9527', admin: 'jn9527' },
+          landlord: 'Алексей Викторович (Управляющий ФЦ) • +7 (926) 411-20-85',
+          consumption: {
+            month:     { beans: 15.4, water: 230, cups: 1240, milk: 7.2, cocoa: 3.1 },
+            year:      { beans: 182.0, water: 2710, cups: 14650, milk: 84.0, cocoa: 36.5 },
+            fiveYears: { beans: 890.0, water: 13250, cups: 71800, milk: 412.0, cocoa: 179.0 }
+          }
+        },
+        {
+          id: '02',
+          code: '/m/02',
+          name: '№02 ТЦ «Южный»',
+          address: 'Домодедово, Каширское ш., 3А',
+          model: 'Jetinno JL220',
+          status: 'warning',
+          statusText: 'Мало воды (18%) и зерна (22%)',
+          todayRevenue: 9120,
+          todayCups: 54,
+          network: '4G LTE • -66 dBm',
+          terminal: 'Vendista v3 • Онлайн',
+          lastNfc: 'Вчера, 17:20 (Денис)',
+          filterKhLeft: 48,
+          levels: {
+            water:  { current: 7, max: 38, unit: 'л' },      // ~18%
+            beans:  { current: 1.0, max: 4.5, unit: 'кг' },   // ~22%
+            cups:   { current: 215, max: 400, unit: 'шт' },
+            milk:   { current: 1.4, max: 2.5, unit: 'кг' }
+          },
+          pins: { tech: 'test9527', admin: 'jn9527' },
+          landlord: 'Сергей Павлович (Администрация ТЦ) • +7 (985) 612-44-01',
+          consumption: {
+            month:     { beans: 24.6, water: 365, cups: 1980, milk: 11.0, cocoa: 5.8 },
+            year:      { beans: 289.0, water: 4290, cups: 23300, milk: 129.0, cocoa: 68.0 },
+            fiveYears: { beans: 1410.0, water: 20950, cups: 114200, milk: 630.0, cocoa: 332.0 }
+          }
+        },
+        {
+          id: '03',
+          code: '/m/03',
+          name: '№03 БЦ «Орбита»',
+          address: 'Подольск, ул. Комсомольская, 1',
+          model: 'Jetinno JL24',
+          status: 'ok',
+          statusText: 'Работает штатно',
+          todayRevenue: 6380,
+          todayCups: 38,
+          network: 'Wi-Fi 5 ГГц • Хорошо',
+          terminal: 'Kit Vending • Онлайн',
+          lastNfc: 'Сегодня, 11:05 (Женя)',
+          filterKhLeft: 86,
+          levels: {
+            water:  { current: 35, max: 38, unit: 'л' },
+            beans:  { current: 3.7, max: 4.0, unit: 'кг' },
+            cups:   { current: 280, max: 300, unit: 'шт' },
+            milk:   { current: 1.9, max: 2.0, unit: 'кг' }
+          },
+          pins: { tech: 'test9527', admin: 'jn9527' },
+          landlord: 'Марина Олеговна (Ресепшен БЦ) • +7 (903) 784-12-90',
+          consumption: {
+            month:     { beans: 14.1, water: 210, cups: 1150, milk: 6.5, cocoa: 2.9 },
+            year:      { beans: 166.0, water: 2480, cups: 13580, milk: 76.0, cocoa: 34.0 },
+            fiveYears: { beans: 812.0, water: 12100, cups: 66400, milk: 372.0, cocoa: 165.0 }
+          }
+        },
+        {
+          id: '04',
+          code: '/m/04',
+          name: '№04 Автоцентр «М4»',
+          address: 'Ступино, ул. Пристанционная, 12',
+          model: 'Jetinno JL220',
+          status: 'danger',
+          statusText: 'Открыта заявка на возврат СБП',
+          todayRevenue: 8290,
+          todayCups: 49,
+          network: '4G LTE • -63 dBm',
+          terminal: 'Vendista v3 • Онлайн',
+          lastNfc: 'Вчера, 19:10 (Денис)',
+          filterKhLeft: 62,
+          levels: {
+            water:  { current: 27, max: 38, unit: 'л' },
+            beans:  { current: 3.1, max: 4.5, unit: 'кг' },
+            cups:   { current: 290, max: 400, unit: 'шт' },
+            milk:   { current: 1.7, max: 2.5, unit: 'кг' }
+          },
+          pins: { tech: 'test9527', admin: 'jn9527' },
+          landlord: 'Рустам (Руководитель сервиса) • +7 (915) 330-99-14',
+          consumption: {
+            month:     { beans: 21.8, water: 325, cups: 1760, milk: 9.8, cocoa: 4.9 },
+            year:      { beans: 256.0, water: 3820, cups: 20750, milk: 115.0, cocoa: 57.5 },
+            fiveYears: { beans: 1250.0, water: 18650, cups: 101400, milk: 562.0, cocoa: 280.0 }
+          }
+        }
+      ],
+      sbpRefunds: [
+        {
+          id: 'STX-5012',
+          machineId: '04',
+          machineLabel: '№04 Автоцентр «М4», Ступино',
+          model: 'Jetinno JL220',
+          issue: 'Оплата прошла, стакан не выпал',
+          amount: 150,
+          drink: 'Капучино 300 мл',
+          recipientBank: 'Озон Банк',
+          recipientColor: '#005bff',
+          phone: '+7 (916) 482-19-74',
+          timeAgo: '9 мин назад',
+          antiFraud: '1-е обращение за 30 дн.',
+          status: 'pending', // pending | resolved
+          resolvedAt: null
+        },
+        {
+          id: 'STX-5011',
+          machineId: '02',
+          machineLabel: '№02 ТЦ «Южный», Домодедово',
+          model: 'Jetinno JL220',
+          issue: 'Выдал пустой стакан (закончилось зерно на порции)',
+          amount: 180,
+          drink: 'Латте Карамель 300 мл',
+          recipientBank: 'Сбербанк',
+          recipientColor: '#22c55e',
+          phone: '+7 (926) 715-03-88',
+          timeAgo: '34 мин назад',
+          antiFraud: '1-е обращение за 30 дн.',
+          status: 'pending',
+          resolvedAt: null
+        }
+      ],
+      tasks: [
+        {
+          id: 'TSK-204',
+          machineId: '02',
+          machineLabel: '№02 ТЦ «Южный», Домодедово (Jetinno JL220)',
+          assignedTo: 'Денис',
+          status: 'open',
+          createdAt: 'Сегодня, 18:10',
+          items: [
+            { label: 'Поменять воду (бутыли 19 л)', qty: 2, unit: 'шт' },
+            { label: 'Засыпать зерно (кг)', qty: 3, unit: 'кг' }
+          ],
+          note: 'Уровень воды 18%, зерна 22% — завезти по пути с М4.'
+        }
+      ],
+      visits: [
+        {
+          id: 'VIS-812',
+          machineId: '03',
+          machineLabel: '№03 БЦ «Орбита», Подольск',
+          model: 'Jetinno JL24',
+          tech: 'Женя',
+          time: 'Сегодня, 11:05',
+          nfcId: 'NTAG213 • 04:7F:21:C9',
+          items: [
+            { label: 'Поменять воду (бутыли 19 л)', qty: 2, unit: 'шт' },
+            { label: 'Засыпать зерно (кг)', qty: 2, unit: 'кг' },
+            { label: 'Промывка миксеров и молочной трассы', qty: 1, unit: 'раз' }
+          ],
+          note: 'Проверил давление помпы, протёр стойку, всё штатно.'
+        },
+        {
+          id: 'VIS-811',
+          machineId: '01',
+          machineLabel: '№01 Фитнес-центр, Михнево',
+          model: 'Jetinno JL24 + Милкшейкер',
+          tech: 'Женя',
+          time: 'Сегодня, 09:40',
+          nfcId: 'NTAG213 • 04:A1:88:14',
+          items: [
+            { label: 'Поменять воду (бутыли 19 л)', qty: 1, unit: 'шт' },
+            { label: 'Засыпать сухое молоко / сливки (кг)', qty: 1.5, unit: 'кг' },
+            { label: 'Загрузить стаканы (шт)', qty: 150, unit: 'шт' },
+            { label: 'Чистка кофемолки и заварочного блока', qty: 1, unit: 'раз' }
+          ],
+          note: 'Дозагрузил милкшейкер перед вечерним потоком.'
+        }
+      ],
+      ledger: [
+        { date: '01.12.2026 11:05', machineId: '03', machineLabel: '№03 БЦ «Орбита», Подольск', tech: 'Женя', action: 'Поменять воду (бутыли 19 л)', qty: '2 шт (38 л)' },
+        { date: '01.12.2026 11:05', machineId: '03', machineLabel: '№03 БЦ «Орбита», Подольск', tech: 'Женя', action: 'Засыпать зерно (кг)', qty: '2 кг' },
+        { date: '01.12.2026 09:40', machineId: '01', machineLabel: '№01 Фитнес-центр, Михнево', tech: 'Женя', action: 'Засыпать сухое молоко / сливки (кг)', qty: '1.5 кг' },
+        { date: '01.12.2026 09:40', machineId: '01', machineLabel: '№01 Фитнес-центр, Михнево', tech: 'Женя', action: 'Загрузить стаканы (шт)', qty: '150 шт' },
+        { date: '30.11.2026 19:10', machineId: '04', machineLabel: '№04 Автоцентр «М4», Ступино', tech: 'Денис', action: 'Засыпать зерно (кг)', qty: '2.5 кг' },
+        { date: '30.11.2026 17:20', machineId: '02', machineLabel: '№02 ТЦ «Южный», Домодедово', tech: 'Денис', action: 'Загрузить стаканы (шт)', qty: '200 шт' }
+      ]
+    };
+
+    let state = JSON.parse(localStorage.getItem('svik_admin_v2_state')) || JSON.parse(JSON.stringify(INITIAL_STATE));
+
+    function saveState() {
+      try {
+        localStorage.setItem('svik_admin_v2_state', JSON.stringify(state));
+      } catch (e) {}
+    }
+
+    function resetDemoData() {
+      state = JSON.parse(JSON.stringify(INITIAL_STATE));
+      saveState();
+      renderAll();
+      showToast('Демо-данные восстановлены', 'info');
+    }
+
+    // =========================================================================
+    // ЗВУК И TOAST-УВЕДОМЛЕНИЯ
+    // =========================================================================
+    function playBeep(kind = 'alert') {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.type = kind === 'alert' ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(kind === 'alert' ? 660 : 523.25, ctx.currentTime);
+        osc.frequency.setValueAtTime(kind === 'alert' ? 880 : 783.99, ctx.currentTime + 0.11);
+        gain.gain.setValueAtTime(0.13, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.32);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.34);
+      } catch (e) {}
+    }
+
+    function showToast(title, type = 'success', subtitle = '') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const styles = {
+        success: 'border-[#22c55e]/50',
+        warning: 'border-[#f59e0b]/60',
+        danger:  'border-[#ef4444]/60',
+        info:    'border-[#30363d]'
+      };
+      const dots = {
+        success: 'bg-[#22c55e]',
+        warning: 'bg-[#f59e0b]',
+        danger:  'bg-[#ef4444]',
+        info:    'bg-[#8b949e]'
+      };
+      el.className = `pointer-events-auto bg-[#0d1117] border ${styles[type] || styles.info} rounded-xl p-3.5 shadow-2xl animate-slide-up flex items-start gap-3`;
+      el.innerHTML = `
+        <span class="w-2.5 h-2.5 rounded-full ${dots[type] || dots.info} mt-1.5 shrink-0"></span>
+        <div class="text-xs sm:text-sm leading-snug">
+          <div class="font-bold text-[#f0f6fc]">${title}</div>
+          ${subtitle ? `<div class="text-[#8b949e] text-xs mt-0.5">${subtitle}</div>` : ''}
+        </div>
+      `;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(-6px)';
+        el.style.transition = 'all 0.2s ease';
+        setTimeout(() => el.remove(), 220);
+      }, 4200);
+    }
+
+    // Безопасное копирование телефона в буфер (страховка при переходе в банк)
+    function silentCopyPhone(phoneText) {
+      const ta = document.createElement('textarea');
+      ta.value = phoneText;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+      } catch (e) {}
+      document.body.removeChild(ta);
+    }
+
+    function normalizePhone(phone) {
+      return phone.replace(/[^\d+]/g, '');
+    }
+
+    // =========================================================================
+    // СИМУЛЯЦИЯ ВХОДЯЩЕЙ ЗАЯВКИ ОТ КЛИЕНТА
+    // =========================================================================
+    let simTicketSeq = 5015;
+    function simulateIncomingTicket() {
+      simTicketSeq++;
+      const variants = [
+        {
+          machineId: '01',
+          machineLabel: '№01 Фитнес-центр, Михнево',
+          model: 'Jetinno JL24 + Милкшейкер',
+          issue: 'Оплата прошла, стакан не выпал',
+          amount: 170,
+          drink: 'Протеиновый шейк Ваниль',
+          recipientBank: 'Т-Банк',
+          recipientColor: '#f59e0b',
+          phone: '+7 (903) 519-44-12'
+        },
+        {
+          machineId: '03',
+          machineLabel: '№03 БЦ «Орбита», Подольск',
+          model: 'Jetinno JL24',
+          issue: 'Налил половину порции и выдал ошибку',
+          amount: 150,
+          drink: 'Американо со сливками',
+          recipientBank: 'Озон Банк',
+          recipientColor: '#005bff',
+          phone: '+7 (915) 882-61-09'
+        }
+      ];
+      const pick = variants[simTicketSeq % variants.length];
+      const newTicket = {
+        id: `STX-${simTicketSeq}`,
+        ...pick,
+        timeAgo: 'Только что',
+        antiFraud: '1-е обращение за 30 дн.',
+        status: 'pending',
+        resolvedAt: null
+      };
+
+      state.sbpRefunds.unshift(newTicket);
+      state.activeTab = 'tickets';
+      saveState();
+      playBeep('alert');
+      renderAll();
+      showToast(
+        `Новая заявка #${newTicket.id} • ${newTicket.amount} ₽`,
+        'warning',
+        `${newTicket.machineLabel} • Получатель: ${newTicket.recipientBank}`
+      );
+    }
+
+    // =========================================================================
+    // РЕНДЕР QR-КОДОВ (QRCODE.JS С ЗАПАСНЫМ SVG)
+    // =========================================================================
+    function buildFallbackQrSvg(seedText, size = 140) {
+      const cells = 21;
+      let hash = 0;
+      for (let i = 0; i < seedText.length; i++) {
+        hash = ((hash << 5) - hash) + seedText.charCodeAt(i);
+        hash |= 0;
+      }
+      const isFinder = (r, c) => (r < 7 && c < 7) || (r < 7 && c >= cells - 7) || (r >= cells - 7 && c < 7);
+      const finderFill = (r, c) => {
+        const lr = r < 7 ? r : r - (cells - 7);
+        const lc = c < 7 ? c : c - (cells - 7);
+        return lr === 0 || lr === 6 || lc === 0 || lc === 6 || (lr >= 2 && lr <= 4 && lc >= 2 && lc <= 4);
+      };
+      let rects = '';
+      const cs = 10, pad = 10, total = cells * cs + pad * 2;
+      for (let r = 0; r < cells; r++) {
+        for (let c = 0; c < cells; c++) {
+          let on = isFinder(r, c)
+            ? finderFill(r, c)
+            : ((Math.abs(Math.sin((r * 31 + c * 17 + hash) * 12.9898) * 43758.5453) % 1) > 0.48);
+          if (on) rects += `<rect x="${pad + c * cs}" y="${pad + r * cs}" width="${cs}" height="${cs}" rx="1.5" fill="#010409"/>`;
+        }
+      }
+      return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${total} ${total}"><rect width="${total}" height="${total}" rx="10" fill="#ffffff"/>${rects}</svg>`;
+    }
+
+    function hydrateQrContainers() {
+      document.querySelectorAll('[data-qr-payload]').forEach(el => {
+        const payload = el.getAttribute('data-qr-payload');
+        const size = parseInt(el.getAttribute('data-qr-size') || '136', 10);
+        el.innerHTML = '';
+        if (typeof QRCode !== 'undefined') {
+          try {
+            new QRCode(el, {
+              text: payload,
+              width: size,
+              height: size,
+              colorDark: '#010409',
+              colorLight: '#ffffff',
+              correctLevel: QRCode.CorrectLevel.M
+            });
+          } catch (e) {
+            el.innerHTML = buildFallbackQrSvg(payload, size);
+          }
+        } else {
+          el.innerHTML = buildFallbackQrSvg(payload, size);
+        }
+      });
+    }
+
+    // =========================================================================
+    // НАВИГАЦИЯ (5 ВКЛАДОК)
+    // =========================================================================
+    function getTabs() {
+      const pendingCount = state.sbpRefunds.filter(r => r.status === 'pending').length;
+      return [
+        {
+          id: 'traffic',
+          label: 'Светофор сети',
+          shortLabel: 'Светофор',
+          icon: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="2" width="12" height="20" rx="6"/><circle cx="12" cy="7" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="17" r="2"/></svg>`
+        },
+        {
+          id: 'tickets',
+          label: 'Заявки и возвраты СБП',
+          shortLabel: 'Возвраты СБП',
+          badge: pendingCount,
+          icon: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>`
+        },
+        {
+          id: 'stock',
+          label: 'Расходники и склад (5 лет)',
+          shortLabel: 'Склад 5 лет',
+          icon: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>`
+        },
+        {
+          id: 'visits',
+          label: 'Визиты и загрузка (NFC)',
+          shortLabel: 'Визиты NFC',
+          icon: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>`
+        },
+        {
+          id: 'points',
+          label: 'Точки и QR',
+          shortLabel: 'Точки и QR',
+          icon: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>`
+        }
+      ];
+    }
+
+    function switchTab(id) {
+      state.activeTab = id;
+      saveState();
+      renderAll();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function renderNavigation() {
+      const tabs = getTabs();
+      document.getElementById('desktopNav').innerHTML = tabs.map(t => {
+        const active = state.activeTab === t.id;
+        return `
+          <button onclick="switchTab('${t.id}')" class="px-4 py-2 rounded-xl text-sm font-semibold transition flex items-center gap-2 cursor-pointer ${
+            active
+              ? 'bg-[#f59e0b] text-[#010409] shadow-md shadow-[#f59e0b]/15'
+              : 'text-[#8b949e] hover:text-[#f0f6fc] hover:bg-[#161b22]'
+          }">
+            ${t.icon}
+            <span>${t.label}</span>
+            ${t.badge ? `<span class="px-1.5 py-0.2 rounded-full text-xs font-bold ${active ? 'bg-[#010409] text-[#f59e0b]' : 'bg-[#ef4444] text-white'}">${t.badge}</span>` : ''}
+          </button>
+        `;
+      }).join('');
+
+      document.getElementById('mobileNav').innerHTML = tabs.map(t => {
+        const active = state.activeTab === t.id;
+        return `
+          <button onclick="switchTab('${t.id}')" class="relative flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition ${
+            active ? 'text-[#f59e0b]' : 'text-[#8b949e] hover:text-[#f0f6fc]'
+          }">
+            <div class="relative">
+              ${t.icon}
+              ${t.badge ? `<span class="absolute -top-1.5 -right-2.5 min-w-[17px] h-[17px] px-1 rounded-full bg-[#ef4444] text-white text-[10px] font-bold flex items-center justify-center">${t.badge}</span>` : ''}
+            </div>
+            <span class="truncate max-w-[74px]">${t.shortLabel}</span>
+            ${active ? `<span class="absolute top-0 w-8 h-0.5 rounded-full bg-[#f59e0b]"></span>` : ''}
+          </button>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // ВКЛАДКА 1: «СВЕТОФОР СЕТИ»
+    // =========================================================================
+    function renderTrafficTab() {
+      const totalMachines = state.machines.length;
+      const attentionCount = state.machines.filter(m => m.status === 'warning' || m.status === 'danger').length;
+      const openTicketsCount = state.sbpRefunds.filter(r => r.status === 'pending').length + state.tasks.filter(t => t.status === 'open').length;
+      const todayRevenue = state.machines.reduce((s, m) => s + m.todayRevenue, 0);
+      const todayCups = state.machines.reduce((s, m) => s + m.todayCups, 0);
+
+      const filtered = state.machines.filter(m => {
+        if (state.trafficFilter === 'all') return true;
+        return m.status === state.trafficFilter;
+      });
+
+      const statusMeta = {
+        ok:      { dot: 'bg-[#22c55e]', border: 'border-[#30363d] hover:border-[#22c55e]/50', badge: 'bg-[#22c55e]/15 text-[#22c55e] border-[#22c55e]/30', emoji: '🟢' },
+        warning: { dot: 'bg-[#f59e0b] live-dot', border: 'border-[#f59e0b]/45 hover:border-[#f59e0b]', badge: 'bg-[#f59e0b]/15 text-[#f59e0b] border-[#f59e0b]/35', emoji: '🟡' },
+        danger:  { dot: 'bg-[#ef4444] live-dot', border: 'border-[#ef4444]/60 hover:border-[#ef4444]', badge: 'bg-[#ef4444]/15 text-[#ef4444] border-[#ef4444]/40', emoji: '🔴' }
+      };
+
+      const renderBar = (label, cur, max, unit) => {
+        const pct = Math.min(100, Math.max(4, Math.round((cur / max) * 100)));
+        const color = pct <= 20 ? 'bg-[#ef4444]' : pct <= 35 ? 'bg-[#f59e0b]' : 'bg-[#22c55e]';
+        return `
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-[#8b949e]">${label}</span>
+              <span class="font-mono font-semibold text-[#f0f6fc]">${cur}/${max} ${unit} <span class="text-[#8b949e]">(${pct}%)</span></span>
+            </div>
+            <div class="h-1.5 w-full rounded-full bg-[#161b22] overflow-hidden border border-[#30363d]/60">
+              <div class="h-full ${color} rounded-full transition-all" style="width:${pct}%"></div>
+            </div>
+          </div>
+        `;
+      };
+
+      return `
+        <div class="space-y-4">
+          <!-- KPI СВОДКА -->
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
+            <div onclick="state.trafficFilter='all'; renderAll();" class="bg-[#0d1117] hover:bg-[#161b22] border border-[#30363d] rounded-2xl p-3.5 sm:p-4 cursor-pointer transition">
+              <div class="text-xs text-[#8b949e]">Активные автоматы</div>
+              <div class="mt-1.5 flex items-baseline justify-between">
+                <span class="text-2xl sm:text-3xl font-extrabold text-[#22c55e]">${totalMachines} / ${totalMachines}</span>
+                <span class="text-xs font-mono text-[#8b949e]">100% онлайн</span>
+              </div>
+            </div>
+            <div onclick="state.trafficFilter='warning'; renderAll();" class="bg-[#0d1117] hover:bg-[#161b22] border border-[#30363d] rounded-2xl p-3.5 sm:p-4 cursor-pointer transition">
+              <div class="text-xs text-[#8b949e]">Требуют внимания</div>
+              <div class="mt-1.5 flex items-baseline justify-between">
+                <span class="text-2xl sm:text-3xl font-extrabold text-[#f59e0b]">${attentionCount}</span>
+                <span class="text-xs text-[#8b949e]">Вода / зерно / СБП</span>
+              </div>
+            </div>
+            <div onclick="switchTab('tickets')" class="bg-[#0d1117] hover:bg-[#161b22] border border-[#30363d] rounded-2xl p-3.5 sm:p-4 cursor-pointer transition">
+              <div class="text-xs text-[#8b949e]">Открытые заявки и СБП</div>
+              <div class="mt-1.5 flex items-baseline justify-between">
+                <span class="text-2xl sm:text-3xl font-extrabold text-[#ef4444]">${openTicketsCount}</span>
+                <span class="text-xs text-[#f59e0b] underline">Открыть →</span>
+              </div>
+            </div>
+            <div class="bg-[#0d1117] border border-[#30363d] rounded-2xl p-3.5 sm:p-4">
+              <div class="text-xs text-[#8b949e]">Выручка и стаканы сегодня</div>
+              <div class="mt-1.5 flex items-baseline justify-between gap-1">
+                <span class="text-xl sm:text-2xl font-extrabold font-mono text-[#f0f6fc]">${todayRevenue.toLocaleString('ru-RU')} ₽</span>
+                <span class="text-xs font-mono text-[#22c55e]">${todayCups} ст.</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- ФИЛЬТРЫ + БЫСТРАЯ КНОПКА ВИЗИТА -->
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
+              ${[
+                { id: 'all', label: `Все (${totalMachines})` },
+                { id: 'warning', label: `🟡 Заканчиваются расходники` },
+                { id: 'danger', label: `🔴 Заявки СБП / стоп` },
+                { id: 'ok', label: `🟢 В норме` }
+              ].map(f => `
+                <button onclick="state.trafficFilter='${f.id}'; renderAll();" class="px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap border transition cursor-pointer ${
+                  state.trafficFilter === f.id
+                    ? 'bg-[#f59e0b] text-[#010409] border-[#f59e0b]'
+                    : 'bg-[#0d1117] text-[#f0f6fc] border-[#30363d] hover:bg-[#161b22]'
+                }">${f.label}</button>
+              `).join('')}
+            </div>
+            <button onclick="openActionLoggerModal('visit', '02')" class="px-3.5 py-2 rounded-xl bg-[#161b22] hover:bg-[#30363d] border border-[#f59e0b]/50 text-[#f59e0b] text-xs font-bold cursor-pointer">
+              + Зафиксировать загрузку / ТО
+            </button>
+          </div>
+
+          <!-- СЕТКА КАРТОЧЕК ТОЧЕК -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
+            ${filtered.map(m => {
+              const st = statusMeta[m.status] || statusMeta.ok;
+              return `
+                <div onclick="openMachineModal('${m.id}')" class="bg-[#0d1117] hover:bg-[#161b22] border ${st.border} rounded-2xl p-4 sm:p-5 transition cursor-pointer flex flex-col justify-between gap-4">
+                  <div>
+                    <div class="flex items-start justify-between gap-2">
+                      <div>
+                        <div class="flex items-center gap-2">
+                          <span class="w-2.5 h-2.5 rounded-full ${st.dot} shrink-0"></span>
+                          <h3 class="font-bold text-base text-[#f0f6fc]">${m.name}</h3>
+                        </div>
+                        <p class="text-xs text-[#8b949e] mt-1">${m.address}</p>
+                      </div>
+                      <span class="px-2.5 py-1 rounded-lg bg-[#161b22] border border-[#30363d] font-mono text-xs font-bold text-[#f59e0b] shrink-0">${m.code}</span>
+                    </div>
+
+                    <div class="mt-3 flex items-center justify-between gap-2 flex-wrap">
+                      <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border ${st.badge}">
+                        ${st.emoji} ${m.statusText}
+                      </span>
+                      <span class="text-xs font-mono text-[#8b949e] bg-[#010409] px-2.5 py-1 rounded-lg border border-[#30363d]">
+                        ${m.model}
+                      </span>
+                    </div>
+
+                    <div class="mt-3 pt-2.5 border-t border-[#30363d]/70 flex items-center justify-between text-[11px] text-[#8b949e]">
+                      <span>📡 ${m.network}</span>
+                      <span>🏷️ ${m.lastNfc}</span>
+                    </div>
+                  </div>
+
+                  <!-- Полоски остатков -->
+                  <div class="bg-[#010409]/90 border border-[#30363d]/80 rounded-xl p-3 space-y-2.5">
+                    <div class="grid grid-cols-2 gap-3">
+                      ${renderBar('Вода (19л)', m.levels.water.current, m.levels.water.max, m.levels.water.unit)}
+                      ${renderBar('Зерно', m.levels.beans.current, m.levels.beans.max, m.levels.beans.unit)}
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                      ${renderBar('Стаканы', m.levels.cups.current, m.levels.cups.max, m.levels.cups.unit)}
+                      ${renderBar('Молоко / сливки', m.levels.milk.current, m.levels.milk.max, m.levels.milk.unit)}
+                    </div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // КАРТОЧКА-МОДАЛКА АВТОМАТА (ТЕЛЕМЕТРИЯ, 5 ЛЕТ, СЕРВИС-КОДЫ, QR)
+    // =========================================================================
+    let modalPeriod = 'month';
+    let modalShowPins = false;
+
+    function openMachineModal(machineId) {
+      modalPeriod = 'month';
+      modalShowPins = false;
+      renderMachineModal(machineId);
+      document.getElementById('machineModal').classList.remove('hidden');
+      document.body.style.overflow = 'hidden';
+    }
+
+    function closeMachineModal() {
+      document.getElementById('machineModal').classList.add('hidden');
+      document.body.style.overflow = '';
+    }
+
+    function renderMachineModal(machineId) {
+      const m = state.machines.find(x => x.id === machineId);
+      if (!m) return;
+      const c = m.consumption[modalPeriod];
+      const qrUrl = `https://svik-vending.ru${m.code}`;
+
+      document.getElementById('machineModalContent').innerHTML = `
+        <div class="space-y-5">
+          <!-- Шапка -->
+          <div class="flex items-start justify-between gap-3 border-b border-[#30363d] pb-4">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="px-2.5 py-0.5 rounded-lg bg-[#f59e0b]/15 border border-[#f59e0b]/40 text-[#f59e0b] font-mono text-xs font-bold">${m.code}</span>
+                <span class="text-xs font-mono text-[#8b949e]">${m.model}</span>
+              </div>
+              <h2 class="text-lg sm:text-xl font-extrabold text-[#f0f6fc] mt-1">${m.name}</h2>
+              <p class="text-xs text-[#8b949e]">${m.address}</p>
+            </div>
+            <button onclick="closeMachineModal()" class="p-2 rounded-xl bg-[#161b22] hover:bg-[#30363d] text-[#8b949e] hover:text-[#f0f6fc] cursor-pointer">✕</button>
+          </div>
+
+          <!-- Кнопки быстрых действий по точке -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button onclick="closeMachineModal(); openActionLoggerModal('visit', '${m.id}')" class="py-3 px-4 rounded-xl bg-[#f59e0b] hover:bg-[#d97706] text-[#010409] font-extrabold text-xs sm:text-sm cursor-pointer">
+              + Зафиксировать загрузку / ТО
+            </button>
+            <button onclick="closeMachineModal(); openActionLoggerModal('task', '${m.id}')" class="py-3 px-4 rounded-xl bg-[#161b22] hover:bg-[#30363d] border border-[#30363d] text-[#f0f6fc] font-bold text-xs sm:text-sm cursor-pointer">
+              🛠️ Назначить задачу технику
+            </button>
+          </div>
+
+          <!-- Телеметрия и фильтр KH -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div class="bg-[#010409] border border-[#30363d] rounded-xl p-3">
+              <div class="text-[11px] text-[#8b949e]">Вода</div>
+              <div class="font-mono font-bold text-sm text-[#f0f6fc] mt-0.5">${m.levels.water.current}/${m.levels.water.max} л</div>
+            </div>
+            <div class="bg-[#010409] border border-[#30363d] rounded-xl p-3">
+              <div class="text-[11px] text-[#8b949e]">Зерно</div>
+              <div class="font-mono font-bold text-sm text-[#f0f6fc] mt-0.5">${m.levels.beans.current}/${m.levels.beans.max} кг</div>
+            </div>
+            <div class="bg-[#010409] border border-[#30363d] rounded-xl p-3">
+              <div class="text-[11px] text-[#8b949e]">Стаканы</div>
+              <div class="font-mono font-bold text-sm text-[#f0f6fc] mt-0.5">${m.levels.cups.current}/${m.levels.cups.max} шт</div>
+            </div>
+            <div class="bg-[#010409] border border-[#30363d] rounded-xl p-3">
+              <div class="text-[11px] text-[#8b949e]">Ресурс фильтра KH</div>
+              <div class="font-mono font-bold text-sm text-[#22c55e] mt-0.5">${m.filterKhLeft}%</div>
+            </div>
+          </div>
+
+          <!-- Учёт расхода ингредиентов за 5 лет -->
+          <div class="bg-[#010409] border border-[#30363d] rounded-2xl p-4 space-y-3">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 class="font-bold text-sm text-[#f0f6fc]">Расход ингредиентов по точке</h3>
+                <p class="text-[11px] text-[#8b949e]">История хранится в SQLite минимум 5 лет</p>
+              </div>
+              <div class="inline-flex rounded-xl bg-[#0d1117] p-1 border border-[#30363d] self-start">
+                ${[
+                  { id: 'month', label: 'Месяц' },
+                  { id: 'year', label: '1 год' },
+                  { id: 'fiveYears', label: '5 лет' }
+                ].map(p => `
+                  <button onclick="modalPeriod='${p.id}'; renderMachineModal('${m.id}');" class="px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+                    modalPeriod === p.id ? 'bg-[#f59e0b] text-[#010409]' : 'text-[#8b949e] hover:text-[#f0f6fc]'
+                  }">${p.label}</button>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              <div class="bg-[#0d1117] border border-[#30363d] rounded-xl p-2.5 text-center">
+                <div class="text-[11px] text-[#8b949e]">Зерно</div>
+                <div class="font-mono font-bold text-sm text-[#f59e0b] mt-0.5">${c.beans} кг</div>
+              </div>
+              <div class="bg-[#0d1117] border border-[#30363d] rounded-xl p-2.5 text-center">
+                <div class="text-[11px] text-[#8b949e]">Вода</div>
+                <div class="font-mono font-bold text-sm text-[#f0f6fc] mt-0.5">${c.water.toLocaleString('ru-RU')} л</div>
+              </div>
+              <div class="bg-[#0d1117] border border-[#30363d] rounded-xl p-2.5 text-center">
+                <div class="text-[11px] text-[#8b949e]">Стаканы</div>
+                <div class="font-mono font-bold text-sm text-[#f0f6fc] mt-0.5">${c.cups.toLocaleString('ru-RU')} шт</div>
+              </div>
+              <div class="bg-[#0d1117] border border-[#30363d] rounded-xl p-2.5 text-center">
+                <div class="text-[11px] text-[#8b949e]">Сливки</div>
+                <div class="font-mono font-bold text-sm text-[#f0f6fc] mt-0.5">${c.milk} кг</div>
+              </div>
+              <div class="bg-[#0d1117] border border-[#30363d] rounded-xl p-2.5 text-center col-span-2 sm:col-span-1">
+                <div class="text-[11px] text-[#8b949e]">Какао</div>
+                <div class="font-mono font-bold text-sm text-[#f0f6fc] mt-0.5">${c.cocoa} кг</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Сервисные коды Jetinno -->
+          <div class="bg-[#010409] border border-[#30363d] rounded-2xl p-4">
+            <div class="flex items-center justify-between">
+              <div>
+                <div class="text-xs font-bold text-[#f0f6fc]">Сервисные коды Jetinno и арендодатель</div>
+                <div class="text-[11px] text-[#8b949e]">Скрыто от посторонних глаз</div>
+              </div>
+              <button onclick="modalShowPins=!modalShowPins; renderMachineModal('${m.id}');" class="px-3 py-1.5 rounded-xl bg-[#161b22] hover:bg-[#30363d] border border-[#30363d] text-xs font-semibold text-[#f59e0b] cursor-pointer">
+                ${modalShowPins ? 'Скрыть' : 'Показать коды'}
+              </button>
+            </div>
+            ${modalShowPins ? `
+              <div class="mt-3 pt-3 border-t border-[#30363d] space-y-2 text-xs animate-slide-up">
+                <div class="flex flex-wrap gap-2">
+                  <span class="px-2.5 py-1 rounded-lg bg-[#0d1117] border border-[#30363d] font-mono">Тест / Техник: <strong class="text-[#f59e0b]">${m.pins.tech}</strong></span>
+                  <span class="px-2.5 py-1 rounded-lg bg-[#0d1117] border border-[#30363d] font-mono">Админ: <strong class="text-[#ef4444]">${m.pins.admin}</strong></span>
+                </div>
+                <div class="text-[#8b949e]">👤 ${m.landlord}</div>
+              </div>
+            ` : ''}
+          </div>
+
+          <!-- QR-наклейка точки -->
+          <div class="bg-[#010409] border border-[#30363d] rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div class="flex items-center gap-4">
+              <div class="qr-box bg-white p-2 rounded-xl shrink-0" data-qr-payload="${qrUrl}" data-qr-size="96"></div>
+              <div>
+                <div class="text-xs text-[#8b949e]">QR-ссылка для возврата СБП</div>
+                <div class="font-mono font-bold text-base text-[#f59e0b]">svik-vending.ru${m.code}</div>
+                <div class="text-xs text-[#8b949e] mt-1">Клиент сканирует и оформляет возврат за 15 сек</div>
+              </div>
+            </div>
+            <button onclick="downloadQrSticker('${m.id}')" class="w-full sm:w-auto px-4 py-3 rounded-xl bg-[#161b22] hover:bg-[#30363d] border border-[#f59e0b]/50 text-[#f59e0b] font-bold text-xs sm:text-sm cursor-pointer shrink-0">
+              ⬇ Скачать QR-наклейку
+            </button>
+          </div>
+        </div>
+      `;
+      hydrateQrContainers();
+    }
+
+    // =========================================================================
+    // ВКЛАДКА 2: «ЗАЯВКИ И ВОЗВРАТЫ СБП» (ДВА СЦЕНАРИЯ: QR НА ПК И ПЕРЕХОД В БАНК НА ТЕЛЕФОНЕ)
+    // =========================================================================
+    function handleMobileBankJump(ticketId) {
+      const t = state.sbpRefunds.find(x => x.id === ticketId);
+      if (!t) return;
+      const bank = SENDER_BANKS[state.senderBank] || SENDER_BANKS.tbank;
+      const cleanPhone = normalizePhone(t.phone);
+      const deepLink = bank.buildLink(cleanPhone, t.amount);
+
+      // Страхующее автокопирование номера телефона в буфер
+      silentCopyPhone(t.phone);
+      showToast(
+        `Открываем ${bank.name} (${t.amount} ₽)...`,
+        'warning',
+        `Номер ${t.phone} на всякий случай скопирован в буфер`
+      );
+
+      // Пытаемся открыть приложение банка по deep link
+      setTimeout(() => {
+        window.location.href = deepLink;
+      }, 180);
+    }
+
+    function markRefundDone(ticketId) {
+      const t = state.sbpRefunds.find(x => x.id === ticketId);
+      if (!t || t.status === 'resolved') return;
+      t.status = 'resolved';
+      t.resolvedAt = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+
+      // Снимаем красный статус с точки №04, если открытых СБП по ней больше нет
+      const stillPendingOnMachine = state.sbpRefunds.some(r => r.machineId === t.machineId && r.status === 'pending');
+      if (!stillPendingOnMachine) {
+        const m = state.machines.find(x => x.id === t.machineId);
+        if (m && m.status === 'danger') {
+          m.status = 'ok';
+          m.statusText = 'Работает штатно';
+        }
+      }
+
+      saveState();
+      playBeep('ok');
+      renderAll();
+      showToast(
+        `Возврат ${t.amount} ₽ выполнен • SMS отправлено`,
+        'success',
+        `SMS клиенту ${t.phone}: «SVIK VENDING: Возврат ${t.amount} руб. по СБП выполнен»`
+      );
+    }
+
+    function renderTicketsTab() {
+      const bank = SENDER_BANKS[state.senderBank] || SENDER_BANKS.tbank;
+      const pending = state.sbpRefunds.filter(r => r.status === 'pending');
+      const resolved = state.sbpRefunds.filter(r => r.status === 'resolved');
+      const mode = state.refundScenarioMode; // auto | pc | mobile
+
+      // Видимость блоков сценариев в зависимости от переключателя режима
+      const pcVisibilityClass = mode === 'pc' ? 'flex' : mode === 'mobile' ? 'hidden' : 'hidden md:flex';
+      const mobileVisibilityClass = mode === 'mobile' ? 'block' : mode === 'pc' ? 'hidden' : 'block md:hidden';
+
+      return `
+        <div class="space-y-6">
+          <!-- ВЕРХНЯЯ ПАНЕЛЬ НАСТРОЕК СБП-ВОЗВРАТОВ -->
+          <div class="bg-[#0d1117] border border-[#30363d] rounded-2xl p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <label class="text-xs font-bold text-[#8b949e]">Мой банк для возвратов:</label>
+              <select onchange="state.senderBank=this.value; saveState(); renderAll();" class="px-3 py-2 rounded-xl bg-[#010409] border border-[#f59e0b]/50 text-xs sm:text-sm font-bold text-[#f59e0b] cursor-pointer">
+                ${Object.values(SENDER_BANKS).map(b => `
+                  <option value="${b.id}" ${state.senderBank === b.id ? 'selected' : ''}>${b.name}</option>
+                `).join('')}
+              </select>
+            </div>
+
+            <!-- Переключатель двух сценариев для удобной проверки на любом экране -->
+            <div class="flex items-center gap-1.5 bg-[#010409] p-1 rounded-xl border border-[#30363d] self-start lg:self-auto overflow-x-auto max-w-full">
+              ${[
+                { id: 'auto',   label: 'Авто (по экрану)' },
+                { id: 'pc',     label: '💻 Сценарий ПК (QR-код)' },
+                { id: 'mobile', label: '📱 Сценарий Телефон (В банк)' }
+              ].map(m => `
+                <button onclick="state.refundScenarioMode='${m.id}'; saveState(); renderAll();" class="px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+                  mode === m.id ? 'bg-[#f59e0b] text-[#010409]' : 'text-[#8b949e] hover:text-[#f0f6fc]'
+                }">${m.label}</button>
+              `).join('')}
+            </div>
+          </div>
+
+          <!-- ОЧЕРЕДЬ ВОЗВРАТОВ ПО СБП -->
+          <section class="space-y-3.5">
+            <div class="flex items-center justify-between">
+              <h2 class="text-base sm:text-lg font-extrabold text-[#f0f6fc] flex items-center gap-2">
+                <span>💸 Возвраты по СБП без ручного ввода</span>
+                <span class="px-2 py-0.5 rounded-full text-xs font-bold bg-[#ef4444]/20 text-[#ef4444] border border-[#ef4444]/40">${pending.length}</span>
+              </h2>
+            </div>
+
+            ${pending.length === 0 ? `
+              <div class="bg-[#0d1117] border border-[#30363d] rounded-2xl p-6 text-center text-sm text-[#8b949e]">
+                Все заявки на возврат обработаны. Нажмите <strong class="text-[#f59e0b]">«+ Тест: заявка клиента»</strong> вверху, чтобы проверить прилёт новой заявки.
+              </div>
+            ` : `
+              <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                ${pending.map(t => {
+                  const cleanPhone = normalizePhone(t.phone);
+                  const bankDeepLink = bank.buildLink(cleanPhone, t.amount);
+                  return `
+                    <div class="bg-[#0d1117] border border-[#f59e0b]/45 rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 shadow-xl">
+                      <div class="space-y-3">
+                        <!-- Шапка тикета -->
+                        <div class="flex items-start justify-between gap-2">
+                          <div>
+                            <div class="flex items-center gap-2">
+                              <span class="font-mono text-xs font-bold px-2 py-0.5 rounded bg-[#f59e0b]/15 text-[#f59e0b]">#${t.id}</span>
+                              <span class="text-xs text-[#8b949e]">${t.timeAgo}</span>
+                            </div>
+                            <h3 class="font-bold text-sm sm:text-base text-[#f0f6fc] mt-1">${t.machineLabel}</h3>
+                            <div class="text-xs text-[#8b949e]">${t.model} • ${t.drink}</div>
+                          </div>
+                          <div class="text-right shrink-0">
+                            <div class="text-2xl font-extrabold font-mono text-[#f59e0b]">${t.amount} ₽</div>
+                            <div class="text-[11px] text-[#22c55e] mt-0.5">🛡️ ${t.antiFraud}</div>
+                          </div>
+                        </div>
+
+                        <!-- Причина обращения -->
+                        <div class="bg-[#010409] border border-[#30363d] rounded-xl px-3 py-2 text-xs text-[#ef4444] font-semibold">
+                          ⚠️ ${t.issue}
+                        </div>
+
+                        <!-- Крупный бейдж банка получателя и номера -->
+                        <div class="bg-[#161b22] border border-[#30363d] rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <div class="text-[11px] text-[#8b949e]">Телефон клиента</div>
+                            <div class="font-mono font-bold text-sm sm:text-base text-[#f0f6fc]">${t.phone}</div>
+                          </div>
+                          <div class="px-3 py-1.5 rounded-xl bg-[#010409] border border-[#f59e0b]/40 text-right">
+                            <div class="text-[10px] uppercase tracking-wider text-[#8b949e]">Банк получателя</div>
+                            <div class="text-xs sm:text-sm font-extrabold text-[#f0f6fc] flex items-center justify-end gap-1.5">
+                              <span class="w-2.5 h-2.5 rounded-full" style="background:${t.recipientColor}"></span>
+                              <span>${t.recipientBank}</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <!-- СЦЕНАРИЙ 1: ПК / ПЛАНШЕТ -> СКАНИРОВАТЬ ГОТОВЫЙ QR-КОД -->
+                        <div class="${pcVisibilityClass} flex-col sm:flex-row items-center gap-4 bg-[#010409] border border-[#30363d] rounded-2xl p-3.5">
+                          <div class="qr-box bg-white p-2 rounded-xl shrink-0" data-qr-payload="${bankDeepLink}" data-qr-size="124"></div>
+                          <div class="text-center sm:text-left space-y-1.5">
+                            <span class="inline-block px-2 py-0.5 rounded bg-[#f59e0b]/15 text-[#f59e0b] font-mono text-[11px] font-bold">Сценарий 1 • Экран ПК</span>
+                            <div class="text-xs font-bold text-[#f0f6fc]">Наведите камеру телефона или сканер банка (${bank.name})</div>
+                            <p class="text-[11px] text-[#8b949e] leading-snug">
+                              Номер <span class="font-mono text-[#f0f6fc]">${t.phone}</span> и сумма <span class="font-mono text-[#f59e0b] font-bold">${t.amount} ₽</span> подставятся сразу — выберите <strong class="text-[#f0f6fc]">${t.recipientBank}</strong>.
+                            </p>
+                          </div>
+                        </div>
+
+                        <!-- СЦЕНАРИЙ 2: СМАРТФОН -> ПРЯМОЙ ПЕРЕХОД В ПРИЛОЖЕНИЕ БАНКА -->
+                        <div class="${mobileVisibilityClass} space-y-1.5">
+                          <button onclick="handleMobileBankJump('${t.id}')" class="w-full py-3.5 px-4 rounded-xl bg-[#f59e0b] hover:bg-[#d97706] active:scale-[0.99] text-[#010409] font-extrabold text-sm transition flex items-center justify-center gap-2 shadow-lg shadow-[#f59e0b]/20 cursor-pointer">
+                            <span>Перевести ${t.amount} ₽ в ${bank.name} →</span>
+                          </button>
+                          <div class="text-[11px] text-center text-[#8b949e]">
+                            Откроет ${bank.name} с суммой и телефоном (номер также скопируется в буфер)
+                          </div>
+                        </div>
+                      </div>
+
+                      <!-- КНОПКА ЗАВЕРШЕНИЯ ВОЗВРАТА + SMS -->
+                      <button onclick="markRefundDone('${t.id}')" class="w-full py-3 rounded-xl bg-[#22c55e]/15 hover:bg-[#22c55e]/25 border border-[#22c55e]/50 text-[#22c55e] font-extrabold text-xs sm:text-sm transition flex items-center justify-center gap-2 cursor-pointer">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                        <span>Возврат выполнен (отправить SMS)</span>
+                      </button>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
+
+            <!-- ИСТОРИЯ ВЫПОЛНЕННЫХ ВОЗВРАТОВ -->
+            ${resolved.length > 0 ? `
+              <div class="pt-2 space-y-2">
+                <div class="text-xs font-bold text-[#8b949e]">Выполненные возвраты (${resolved.length}):</div>
+                ${resolved.map(r => `
+                  <div class="bg-[#0d1117]/80 border border-[#30363d]/70 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                    <div class="truncate">
+                      <span class="font-mono font-bold text-[#22c55e]">✓ #${r.id}</span>
+                      <span class="text-[#f0f6fc] ml-1.5">${r.machineLabel}</span>
+                      <span class="text-[#8b949e] ml-1.5">• ${r.phone} (${r.recipientBank})</span>
+                    </div>
+                    <span class="font-mono font-bold text-[#22c55e] shrink-0">${r.amount} ₽ • SMS ${r.resolvedAt}</span>
+                  </div>
+                `).join('')}
+              </div>
+            ` : ''}
+          </section>
+
+          <!-- ЗАДАЧИ ТЕХНИКАМ (СОЗДАНИЕ ЧЕРЕЗ ВЫПАДАЮЩИЙ СПИСОК) -->
+          <section class="pt-4 border-t border-[#30363d] space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <h2 class="text-base sm:text-lg font-extrabold text-[#f0f6fc]">🛠️ Задачи техникам на выезд</h2>
+                <p class="text-xs text-[#8b949e]">Формируются из готового списка работ + свободный комментарий</p>
+              </div>
+              <button onclick="openActionLoggerModal('task', '02')" class="px-3.5 py-2 rounded-xl bg-[#161b22] hover:bg-[#30363d] border border-[#30363d] text-xs font-bold text-[#f59e0b] cursor-pointer shrink-0">
+                + Назначить задачу
+              </button>
+            </div>
+
+            <div class="space-y-2.5">
+              ${state.tasks.map(tsk => `
+                <div class="bg-[#0d1117] border border-[#30363d] rounded-2xl p-4 space-y-2.5">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span class="font-mono text-xs font-bold text-[#f59e0b]">#${tsk.id}</span>
+                      <span class="font-bold text-sm text-[#f0f6fc] ml-1.5">${tsk.machineLabel}</span>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-lg bg-[#161b22] border border-[#30363d] text-xs font-semibold text-[#f0f6fc]">
+                      Техник: <strong class="text-[#f59e0b]">${tsk.assignedTo}</strong>
+                    </span>
+                  </div>
+                  <div class="flex flex-wrap gap-1.5">
+                    ${tsk.items.map(it => `
+                      <span class="px-2.5 py-1 rounded-lg bg-[#010409] border border-[#30363d] text-xs font-medium text-[#f0f6fc]">
+                        ${it.label} — <strong class="font-mono text-[#f59e0b]">${it.qty} ${it.unit}</strong>
+                      </span>
+                    `).join('')}
+                  </div>
+                  ${tsk.note ? `<div class="text-xs text-[#8b949e]">💬 ${tsk.note}</div>` : ''}
+                </div>
+              `).join('')}
+            </div>
+          </section>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // ВКЛАДКА 3: «РАСХОДНИКИ И СКЛАД (5 ЛЕТ)»
+    // =========================================================================
+    function openWarehouseAddModal() {
+      openGenericModal(`
+        <form onsubmit="submitWarehouseAdd(event)" class="space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="font-bold text-base text-[#f0f6fc]">Пополнить общий склад</h3>
+            <button type="button" onclick="closeGenericModal()" class="p-1.5 rounded-lg bg-[#161b22] text-[#8b949e] hover:text-[#f0f6fc] cursor-pointer">✕</button>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs text-[#8b949e] mb-1">Зерно (кг)</label>
+              <input id="whBeans" type="number" step="0.5" value="12" class="w-full px-3 py-2 rounded-xl bg-[#010409] border border-[#30363d] font-mono text-sm text-[#f0f6fc]" />
+            </div>
+            <div>
+              <label class="block text-xs text-[#8b949e] mb-1">Стаканы (шт)</label>
+              <input id="whCups" type="number" step="50" value="1000" class="w-full px-3 py-2 rounded-xl bg-[#010409] border border-[#30363d] font-mono text-sm text-[#f0f6fc]" />
+            </div>
+            <div>
+              <label class="block text-xs text-[#8b949e] mb-1">Вода 19л (бутыли)</label>
+              <input id="whWater" type="number" value="10" class="w-full px-3 py-2 rounded-xl bg-[#010409] border border-[#30363d] font-mono text-sm text-[#f0f6fc]" />
+            </div>
+            <div>
+              <label class="block text-xs text-[#8b949e] mb-1">Сухое молоко (кг)</label>
+              <input id="whMilk" type="number" step="0.5" value="5" class="w-full px-3 py-2 rounded-xl bg-[#010409] border border-[#30363d] font-mono text-sm text-[#f0f6fc]" />
+            </div>
+            <div>
+              <label class="block text-xs text-[#8b949e] mb-1">Какао (кг)</label>
+              <input id="whCocoa" type="number" step="0.5" value="3" class="w-full px-3 py-2 rounded-xl bg-[#010409] border border-[#30363d] font-mono text-sm text-[#f0f6fc]" />
+            </div>
+            <div>
+              <label class="block text-xs text-[#8b949e] mb-1">Фильтры KH (шт)</label>
+              <input id="whFilters" type="number" value="2" class="w-full px-3 py-2 rounded-xl bg-[#010409] border border-[#30363d] font-mono text-sm text-[#f0f6fc]" />
+            </div>
+          </div>
+          <button type="submit" class="w-full py-3 rounded-xl bg-[#f59e0b] hover:bg-[#d97706] text-[#010409] font-extrabold text-sm cursor-pointer">
+            Сохранить приход на склад
+          </button>
+        </form>
+      `);
+    }
+
+    function submitWarehouseAdd(e) {
+      e.preventDefault();
+      state.warehouse.beans += parseFloat(document.getElementById('whBeans').value) || 0;
+      state.warehouse.cups += parseInt(document.getElementById('whCups').value) || 0;
+      state.warehouse.waterBottles += parseInt(document.getElementById('whWater').value) || 0;
+      state.warehouse.milk += parseFloat(document.getElementById('whMilk').value) || 0;
+      state.warehouse.cocoa += parseFloat(document.getElementById('whCocoa').value) || 0;
+      state.warehouse.filters += parseInt(document.getElementById('whFilters').value) || 0;
+      saveState();
+      closeGenericModal();
+      renderAll();
+      showToast('Склад пополнен', 'success');
+    }
+
+    function downloadCsvReport() {
+      const periodNames = { month: 'Месяц', year: '1 год', fiveYears: '5 лет (архив)' };
+      const headers = ['Период', 'Код', 'Точка', 'Модель', 'Зерно (кг)', 'Вода (л)', 'Стаканы (шт)', 'Сливки/молоко (кг)', 'Какао (кг)'];
+      const rows = state.machines
+        .filter(m => state.stockMachineFilter === 'all' || m.id === state.stockMachineFilter)
+        .map(m => {
+          const c = m.consumption[state.stockPeriod];
+          return [periodNames[state.stockPeriod], m.code, `"${m.name}, ${m.address}"`, `"${m.model}"`, c.beans, c.water, c.cups, c.milk, c.cocoa].join(';');
+        });
+      const csv = '\uFEFF' + [headers.join(';'), ...rows].join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `SVIK_VENDING_Consumption_${state.stockPeriod}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('CSV-отчёт для Excel скачан', 'success');
+    }
+
+    function renderStockTab() {
+      const w = state.warehouse;
+      const machinesList = state.machines.filter(m => state.stockMachineFilter === 'all' || m.id === state.stockMachineFilter);
+
+      return `
+        <div class="space-y-6">
+          <!-- ОСТАТКИ ОБЩЕГО СКЛАДА -->
+          <section class="space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <h2 class="text-base sm:text-lg font-extrabold text-[#f0f6fc]">📦 Центральный склад SVIK VENDING</h2>
+                <p class="text-xs text-[#8b949e]">Автоматически уменьшается при фиксации загрузки техниками</p>
+              </div>
+              <button onclick="openWarehouseAddModal()" class="px-3.5 py-2.5 rounded-xl bg-[#f59e0b] hover:bg-[#d97706] text-[#010409] font-bold text-xs sm:text-sm cursor-pointer shrink-0">
+                + Пополнить склад
+              </button>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+              ${[
+                { label: 'Зерно', val: `${w.beans.toFixed(1)} кг` },
+                { label: 'Стаканы', val: `${w.cups.toLocaleString('ru-RU')} шт` },
+                { label: 'Вода 19л', val: `${w.waterBottles} шт` },
+                { label: 'Сухое молоко', val: `${w.milk.toFixed(1)} кг` },
+                { label: 'Какао', val: `${w.cocoa.toFixed(1)} кг` },
+                { label: 'Фильтры KH', val: `${w.filters} шт` }
+              ].map(card => `
+                <div class="bg-[#0d1117] border border-[#30363d] rounded-2xl p-3.5">
+                  <div class="text-xs text-[#8b949e]">${card.label}</div>
+                  <div class="font-mono font-extrabold text-lg sm:text-xl text-[#f0f6fc] mt-1">${card.val}</div>
+                </div>
+              `).join('')}
+            </div>
+          </section>
+
+          <!-- ПОТОЧЕЧНЫЙ РАСХОД ЗА 5 ЛЕТ -->
+          <section class="bg-[#0d1117] border border-[#30363d] rounded-2xl p-4 sm:p-5 space-y-4">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div>
+                <h2 class="text-base sm:text-lg font-extrabold text-[#f0f6fc]">📊 Расход по каждой точке (архив 5 лет)</h2>
+                <p class="text-xs text-[#8b949e]">Контроль списания стаканов, кофе, воды и молока по годам</p>
+              </div>
+              <button onclick="downloadCsvReport()" class="px-3.5 py-2 rounded-xl bg-[#161b22] hover:bg-[#30363d] border border-[#22c55e]/40 text-xs font-bold text-[#22c55e] cursor-pointer self-start md:self-auto">
+                ⬇ Скачать CSV (Excel)
+              </button>
+            </div>
+
+            <div class="flex flex-col sm:flex-row justify-between gap-2.5">
+              <select onchange="state.stockMachineFilter=this.value; renderAll();" class="px-3 py-2 rounded-xl bg-[#010409] border border-[#30363d] text-xs sm:text-sm font-semibold text-[#f0f6fc]">
+                <option value="all" ${state.stockMachineFilter === 'all' ? 'selected' : ''}>Все точки (${state.machines.length})</option>
+                ${state.machines.map(m => `<option value="${m.id}" ${state.stockMachineFilter === m.id ? 'selected' : ''}>${m.name} — ${m.address}</option>`).join('')}
+              </select>
+
+              <div class="inline-flex rounded-xl bg-[#010409] p-1 border border-[#30363d] self-start">
+                ${[
+                  { id: 'month', label: 'За месяц' },
+                  { id: 'year', label: 'За 1 год' },
+                  { id: 'fiveYears', label: 'За 5 лет (архив)' }
+                ].map(p => `
+                  <button onclick="state.stockPeriod='${p.id}'; renderAll();" class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                    state.stockPeriod === p.id ? 'bg-[#f59e0b] text-[#010409]' : 'text-[#8b949e] hover:text-[#f0f6fc]'
+                  }">${p.label}</button>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                <thead>
+                  <tr class="border-b border-[#30363d] text-[#8b949e] text-xs">
+                    <th class="py-2.5 pr-3">Точка</th>
+                    <th class="py-2.5 px-3">Зерно</th>
+                    <th class="py-2.5 px-3">Вода</th>
+                    <th class="py-2.5 px-3">Стаканы</th>
+                    <th class="py-2.5 px-3">Молоко</th>
+                    <th class="py-2.5 pl-3">Какао</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-[#30363d]/60 font-mono">
+                  ${machinesList.map(m => {
+                    const c = m.consumption[state.stockPeriod];
+                    return `
+                      <tr class="hover:bg-[#161b22]/70">
+                        <td class="py-3 pr-3 font-sans">
+                          <div class="font-bold text-[#f0f6fc]">${m.name}</div>
+                          <div class="text-[11px] text-[#8b949e]">${m.address}</div>
+                        </td>
+                        <td class="py-3 px-3 text-[#f59e0b] font-bold">${c.beans} кг</td>
+                        <td class="py-3 px-3 text-[#f0f6fc]">${c.water.toLocaleString('ru-RU')} л</td>
+                        <td class="py-3 px-3 text-[#f0f6fc]">${c.cups.toLocaleString('ru-RU')} шт</td>
+                        <td class="py-3 px-3 text-[#f0f6fc]">${c.milk} кг</td>
+                        <td class="py-3 pl-3 text-[#f0f6fc]">${c.cocoa} кг</td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Журнал последних операций -->
+            <div class="pt-3 border-t border-[#30363d]">
+              <div class="text-xs font-bold uppercase tracking-wider text-[#8b949e] mb-2">Хронология загрузок техниками</div>
+              <div class="space-y-1.5 max-h-48 overflow-y-auto">
+                ${state.ledger.map(row => `
+                  <div class="bg-[#010409] border border-[#30363d]/70 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div>
+                      <span class="font-mono text-[#8b949e]">${row.date}</span>
+                      <span class="font-bold text-[#f0f6fc] ml-2">${row.machineLabel}</span>
+                      <span class="text-[#f59e0b] ml-1.5">(${row.tech})</span>
+                    </div>
+                    <div class="font-mono text-[#22c55e] font-semibold">${row.action}: +${row.qty}</div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </section>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // ВКЛАДКА 4: «ВИЗИТЫ И ЗАГРУЗКА (NFC)» + КОНСТРУКТОР ВЫПАДАЮЩЕГО СПИСКА
+    // =========================================================================
+    let loggerDraft = {
+      mode: 'visit', // visit | task
+      machineId: '02',
+      tech: 'Женя',
+      selectedActionId: 'water',
+      qty: 2,
+      items: [
+        { actionId: 'water', label: 'Поменять воду (бутыли 19 л)', qty: 2, unit: 'шт' },
+        { actionId: 'beans', label: 'Засыпать зерно (кг)', qty: 2, unit: 'кг' }
+      ],
+      note: ''
+    };
+
+    function openActionLoggerModal(mode = 'visit', machineId = '02') {
+      const defaultPreset = PRESET_ACTIONS[0];
+      loggerDraft = {
+        mode,
+        machineId: machineId || state.machines[0].id,
+        tech: 'Женя',
+        selectedActionId: defaultPreset.id,
+        qty: defaultPreset.defaultQty,
+        items: [],
+        note: ''
+      };
+      renderActionLoggerModal();
+      document.getElementById('genericModal').classList.remove('hidden');
+    }
+
+    function onPresetSelectChange(actionId) {
+      const preset = PRESET_ACTIONS.find(p => p.id === actionId) || PRESET_ACTIONS[0];
+      loggerDraft.selectedActionId = preset.id;
+      loggerDraft.qty = preset.defaultQty;
+      renderActionLoggerModal();
+    }
+
+    function adjustLoggerQty(delta) {
+      const preset = PRESET_ACTIONS.find(p => p.id === loggerDraft.selectedActionId) || PRESET_ACTIONS[0];
+      const next = Math.max(preset.step, +(loggerDraft.qty + delta).toFixed(2));
+      loggerDraft.qty = next;
+      renderActionLoggerModal();
+    }
+
+    function addPresetItemToDraft() {
+      const preset = PRESET_ACTIONS.find(p => p.id === loggerDraft.selectedActionId);
+      if (!preset) return;
+      const qtyInput = document.getElementById('loggerQtyInput');
+      const finalQty = qtyInput ? (parseFloat(qtyInput.value) || preset.defaultQty) : loggerDraft.qty;
+
+      const existing = loggerDraft.items.find(x => x.actionId === preset.id);
+      if (existing) {
+        existing.qty = +(existing.qty + finalQty).toFixed(2);
+      } else {
+        loggerDraft.items.push({
+          actionId: preset.id,
+          label: preset.label,
+          qty: finalQty,
+          unit: preset.unit
+        });
+      }
+      renderActionLoggerModal();
+    }
+
+    function removeDraftItem(idx) {
+      loggerDraft.items.splice(idx, 1);
+      renderActionLoggerModal();
+    }
+
+    function submitActionLogger(e) {
+      e.preventDefault();
+      // Если пользователь выбрал пункт в селекте, но забыл нажать "+ Добавить позицию" — добавим автоматически
+      if (loggerDraft.items.length === 0) {
+        addPresetItemToDraft();
+      }
+      const noteEl = document.getElementById('loggerNoteInput');
+      const note = noteEl ? noteEl.value.trim() : '';
+      const machine = state.machines.find(m => m.id === loggerDraft.machineId);
+      if (!machine) return;
+
+      const nowStr = new Date().toLocaleString('ru-RU', {
+        day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'
+      }).replace(',', '');
+
+      if (loggerDraft.mode === 'task') {
+        state.tasks.unshift({
+          id: `TSK-${Math.floor(210 + Math.random() * 780)}`,
+          machineId: machine.id,
+          machineLabel: `${machine.name}, ${machine.address} (${machine.model})`,
+          assignedTo: loggerDraft.tech,
+          status: 'open',
+          createdAt: 'Только что',
+          items: [...loggerDraft.items],
+          note
+        });
+        saveState();
+        closeGenericModal();
+        renderAll();
+        showToast(`Задача назначена технику (${loggerDraft.tech})`, 'success', `${loggerDraft.items.length} поз. • Отправлено в PWA /tech`);
+        return;
+      }
+
+      // Режим фиксации визита и загрузки (обновляем остатки точки, склад и 5-летний журнал)
+      loggerDraft.items.forEach(item => {
+        if (item.actionId === 'water') {
+          const liters = item.qty * 19;
+          machine.levels.water.current = Math.min(machine.levels.water.max, machine.levels.water.current + liters);
+          state.warehouse.waterBottles = Math.max(0, state.warehouse.waterBottles - item.qty);
+          machine.consumption.month.water += liters;
+          machine.consumption.year.water += liters;
+          machine.consumption.fiveYears.water += liters;
+        }
+        if (item.actionId === 'beans') {
+          machine.levels.beans.current = Math.min(machine.levels.beans.max, +(machine.levels.beans.current + item.qty).toFixed(2));
+          state.warehouse.beans = Math.max(0, +(state.warehouse.beans - item.qty).toFixed(2));
+          machine.consumption.month.beans = +(machine.consumption.month.beans + item.qty).toFixed(1);
+          machine.consumption.year.beans = +(machine.consumption.year.beans + item.qty).toFixed(1);
+          machine.consumption.fiveYears.beans = +(machine.consumption.fiveYears.beans + item.qty).toFixed(1);
+        }
+        if (item.actionId === 'cups') {
+          machine.levels.cups.current = Math.min(machine.levels.cups.max, machine.levels.cups.current + item.qty);
+          state.warehouse.cups = Math.max(0, state.warehouse.cups - item.qty);
+          machine.consumption.month.cups += item.qty;
+          machine.consumption.year.cups += item.qty;
+          machine.consumption.fiveYears.cups += item.qty;
+        }
+        if (item.actionId === 'milk') {
+          machine.levels.milk.current = Math.min(machine.levels.milk.max, +(machine.levels.milk.current + item.qty).toFixed(2));
+          state.warehouse.milk = Math.max(0, +(state.warehouse.milk - item.qty).toFixed(2));
+          machine.consumption.month.milk = +(machine.consumption.month.milk + item.qty).toFixed(1);
+          machine.consumption.year.milk = +(machine.consumption.year.milk + item.qty).toFixed(1);
+          machine.consumption.fiveYears.milk = +(machine.consumption.fiveYears.milk + item.qty).toFixed(1);
+        }
+        if (item.actionId === 'cocoa') {
+          state.warehouse.cocoa = Math.max(0, +(state.warehouse.cocoa - item.qty).toFixed(2));
+          machine.consumption.month.cocoa = +(machine.consumption.month.cocoa + item.qty).toFixed(1);
+          machine.consumption.year.cocoa = +(machine.consumption.year.cocoa + item.qty).toFixed(1);
+          machine.consumption.fiveYears.cocoa = +(machine.consumption.fiveYears.cocoa + item.qty).toFixed(1);
+        }
+        if (item.actionId === 'filter') {
+          machine.filterKhLeft = 100;
+          state.warehouse.filters = Math.max(0, state.warehouse.filters - item.qty);
+        }
+
+        state.ledger.unshift({
+          date: nowStr,
+          machineId: machine.id,
+          machineLabel: `${machine.name}, ${machine.address.split(',')[0]}`,
+          tech: loggerDraft.tech,
+          action: item.label,
+          qty: `${item.qty} ${item.unit}`
+        });
+      });
+
+      // Если воду и зерно пополнили — снимаем жёлтое предупреждение
+      if (machine.status === 'warning' && machine.levels.water.current >= 15 && machine.levels.beans.current >= 1.5) {
+        machine.status = 'ok';
+        machine.statusText = 'Работает штатно';
+      }
+      machine.lastNfc = `Только что (${loggerDraft.tech})`;
+
+      state.visits.unshift({
+        id: `VIS-${Math.floor(815 + Math.random() * 180)}`,
+        machineId: machine.id,
+        machineLabel: `${machine.name}, ${machine.address.split(',')[0]}`,
+        model: machine.model,
+        tech: loggerDraft.tech,
+        time: 'Только что',
+        nfcId: `NTAG213 • 04:${machine.id}:F9:2A`,
+        items: [...loggerDraft.items],
+        note
+      });
+
+      saveState();
+      closeGenericModal();
+      playBeep('ok');
+      renderAll();
+      showToast(
+        `Визит по ${machine.code} сохранён`,
+        'success',
+        'Остатки автомата, склад и 5-летний журнал обновлены'
+      );
+    }
+
+    function renderActionLoggerModal() {
+      const currentPreset = PRESET_ACTIONS.find(p => p.id === loggerDraft.selectedActionId) || PRESET_ACTIONS[0];
+      const isTask = loggerDraft.mode === 'task';
+
+      document.getElementById('genericModalContent').innerHTML = `
+        <form onsubmit="submitActionLogger(event)" class="space-y-4">
+          <div class="flex items-center justify-between border-b border-[#30363d] pb-3">
+            <div>
+              <h3 class="font-extrabold text-base sm:text-lg text-[#f0f6fc]">
+                ${isTask ? '🛠️ Назначить задачу технику' : '🏷️ Зафиксировать визит / загрузку'}
+              </h3>
+              <p class="text-xs text-[#8b949e]">Выберите операции из списка — печатать вручную не нужно</p>
+            </div>
+            <button type="button" onclick="closeGenericModal()" class="p-1.5 rounded-lg bg-[#161b22] text-[#8b949e] hover:text-[#f0f6fc] cursor-pointer">✕</button>
+          </div>
+
+          <!-- Точка и Техник -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="sm:col-span-2">
+              <label class="block text-xs text-[#8b949e] mb-1">Точка сети</label>
+              <select onchange="loggerDraft.machineId=this.value;" class="w-full px-3 py-2.5 rounded-xl bg-[#010409] border border-[#30363d] text-xs sm:text-sm font-semibold text-[#f0f6fc]">
+                ${state.machines.map(m => `
+                  <option value="${m.id}" ${loggerDraft.machineId === m.id ? 'selected' : ''}>${m.name} (${m.model})</option>
+                `).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs text-[#8b949e] mb-1">Техник</label>
+              <select onchange="loggerDraft.tech=this.value;" class="w-full px-3 py-2.5 rounded-xl bg-[#010409] border border-[#30363d] text-xs sm:text-sm font-semibold text-[#f59e0b]">
+                <option value="Женя" ${loggerDraft.tech === 'Женя' ? 'selected' : ''}>Женя</option>
+                <option value="Денис" ${loggerDraft.tech === 'Денис' ? 'selected' : ''}>Денис</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- ВЫПАДАЮЩИЙ СПИСОК ДЕЙСТВИЙ И ИНГРЕДИЕНТОВ + КОЛИЧЕСТВО -->
+          <div class="bg-[#010409] border border-[#30363d] rounded-2xl p-3.5 space-y-3">
+            <div>
+              <label class="block text-xs font-bold text-[#f59e0b] mb-1.5">Выберите действие или ингредиент:</label>
+              <select onchange="onPresetSelectChange(this.value)" class="w-full px-3 py-2.5 rounded-xl bg-[#0d1117] border border-[#30363d] text-xs sm:text-sm font-semibold text-[#f0f6fc] focus:border-[#f59e0b] focus:outline-none">
+                ${PRESET_ACTIONS.map(p => `
+                  <option value="${p.id}" ${loggerDraft.selectedActionId === p.id ? 'selected' : ''}>${p.label}</option>
+                `).join('')}
+              </select>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5">
+                <button type="button" onclick="adjustLoggerQty(-${currentPreset.step})" class="w-10 h-10 rounded-xl bg-[#161b22] hover:bg-[#30363d] border border-[#30363d] font-bold text-base text-[#f0f6fc] cursor-pointer">−</button>
+                <div class="relative">
+                  <input id="loggerQtyInput" type="number" step="${currentPreset.step}" min="${currentPreset.step}" value="${loggerDraft.qty}" onchange="loggerDraft.qty=parseFloat(this.value)||${currentPreset.defaultQty}" class="w-24 h-10 px-2.5 rounded-xl bg-[#0d1117] border border-[#30363d] font-mono font-bold text-sm text-center text-[#f0f6fc]" />
+                </div>
+                <button type="button" onclick="adjustLoggerQty(${currentPreset.step})" class="w-10 h-10 rounded-xl bg-[#161b22] hover:bg-[#30363d] border border-[#30363d] font-bold text-base text-[#f0f6fc] cursor-pointer">+</button>
+                <span class="text-xs font-mono text-[#8b949e] pl-1">${currentPreset.unit}</span>
+              </div>
+
+              <button type="button" onclick="addPresetItemToDraft()" class="px-4 py-2.5 rounded-xl bg-[#22c55e]/15 hover:bg-[#22c55e]/25 border border-[#22c55e]/50 text-[#22c55e] font-bold text-xs sm:text-sm cursor-pointer">
+                + Добавить позицию
+              </button>
+            </div>
+
+            <!-- Набранный список позиций -->
+            <div class="pt-2 border-t border-[#30363d]/70">
+              <div class="text-[11px] text-[#8b949e] mb-1.5">Выбранные позиции (${loggerDraft.items.length}):</div>
+              ${loggerDraft.items.length === 0 ? `
+                <div class="text-xs text-[#8b949e] italic">Нажмите «+ Добавить позицию» или сразу сохраните выбранный пункт</div>
+              ` : `
+                <div class="space-y-1.5">
+                  ${loggerDraft.items.map((item, idx) => `
+                    <div class="flex items-center justify-between gap-2 bg-[#0d1117] border border-[#30363d] rounded-xl px-3 py-2 text-xs">
+                      <span class="font-medium text-[#f0f6fc]">${item.label}</span>
+                      <div class="flex items-center gap-2 shrink-0">
+                        <span class="font-mono font-bold text-[#f59e0b]">${item.qty} ${item.unit}</span>
+                        <button type="button" onclick="removeDraftItem(${idx})" class="text-[#ef4444] hover:underline font-bold px-1 cursor-pointer">✕</button>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              `}
+            </div>
+          </div>
+
+          <!-- НЕОБЯЗАТЕЛЬНОЕ ПОЛЕ ДЛЯ ДОПОЛНЕНИЙ ВРУЧНУЮ -->
+          <div>
+            <label class="block text-xs text-[#8b949e] mb-1">Дополнение / комментарий (необязательно)</label>
+            <textarea id="loggerNoteInput" rows="2" placeholder="Если нужно что-то дописать вручную (например: заменил трубку подачи молока)..." class="w-full px-3 py-2 rounded-xl bg-[#010409] border border-[#30363d] text-xs sm:text-sm text-[#f0f6fc] focus:border-[#f59e0b] focus:outline-none"></textarea>
+          </div>
+
+          <button type="submit" class="w-full py-3.5 rounded-xl bg-[#f59e0b] hover:bg-[#d97706] text-[#010409] font-extrabold text-sm transition cursor-pointer shadow-lg shadow-[#f59e0b]/15">
+            ${isTask ? 'Отправить задачу технику' : 'Сохранить визит и обновить остатки'}
+          </button>
+        </form>
+      `;
+    }
+
+    function renderVisitsTab() {
+      return `
+        <div class="space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base sm:text-lg font-extrabold text-[#f0f6fc]">🏷️ Визиты и загрузка ингредиентов (NFC)</h2>
+              <p class="text-xs text-[#8b949e]">Подтверждение по внутренней метке NTAG213 + история за 5 лет</p>
+            </div>
+            <button onclick="openActionLoggerModal('visit', '02')" class="px-4 py-3 rounded-xl bg-[#f59e0b] hover:bg-[#d97706] text-[#010409] font-extrabold text-xs sm:text-sm cursor-pointer shadow-lg shadow-[#f59e0b]/15 self-start sm:self-auto">
+              + Зафиксировать визит / загрузку
+            </button>
+          </div>
+
+          <div class="space-y-3">
+            ${state.visits.map(v => `
+              <div class="bg-[#0d1117] border border-[#30363d] rounded-2xl p-4 sm:p-5 space-y-3">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#22c55e]/15 text-[#22c55e] border border-[#22c55e]/40">
+                        ✓ NFC подтверждено
+                      </span>
+                      <span class="font-mono text-xs text-[#8b949e]">${v.nfcId}</span>
+                    </div>
+                    <h3 class="font-bold text-sm sm:text-base text-[#f0f6fc] mt-1">${v.machineLabel} <span class="font-mono text-xs text-[#8b949e]">(${v.model})</span></h3>
+                  </div>
+                  <div class="text-xs sm:text-right">
+                    <div class="font-bold text-[#f59e0b] text-sm">Техник: ${v.tech}</div>
+                    <div class="text-[#8b949e]">${v.time}</div>
+                  </div>
+                </div>
+
+                <!-- Список выполненных работ из выпадающего справочника -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  ${v.items.map(it => `
+                    <div class="bg-[#010409] border border-[#30363d] rounded-xl px-3 py-2 flex items-center justify-between text-xs">
+                      <span class="text-[#f0f6fc]">${it.label}</span>
+                      <span class="font-mono font-bold text-[#22c55e] shrink-0 ml-2">+${it.qty} ${it.unit}</span>
+                    </div>
+                  `).join('')}
+                </div>
+
+                ${v.note ? `
+                  <div class="text-xs text-[#8b949e] bg-[#161b22] rounded-xl px-3 py-2">
+                    💬 <span class="text-[#f0f6fc]">${v.note}</span>
+                  </div>
+                ` : ''}
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // ВКЛАДКА 5: «ТОЧКИ И QR» (КОНСТРУКТОР ЛОКАЦИЙ И СКАЧИВАНИЕ НАКЛЕЕК)
+    // =========================================================================
+    let selectedQrPointId = '01';
+
+    function createNewMachinePoint(e) {
+      e.preventDefault();
+      const num = document.getElementById('newPtNum').value.trim().padStart(2, '0');
+      const title = document.getElementById('newPtTitle').value.trim();
+      const addr = document.getElementById('newPtAddr').value.trim();
+      const baseModel = document.getElementById('newPtModel').value;
+      const hasMilkshaker = document.getElementById('newPtMilkshaker').checked;
+
+      if (state.machines.some(m => m.id === num)) {
+        showToast(`Точка /m/${num} уже существует`, 'danger');
+        return;
+      }
+
+      const fullModel = hasMilkshaker ? `${baseModel} + Милкшейкер` : baseModel;
+      state.machines.push({
+        id: num,
+        code: `/m/${num}`,
+        name: `№${num} ${title}`,
+        address: addr,
+        model: fullModel,
+        status: 'ok',
+        statusText: 'Новая точка • Готова к работе',
+        todayRevenue: 0,
+        todayCups: 0,
+        network: '4G LTE • Онлайн',
+        terminal: 'Vendista v3 • Онлайн',
+        lastNfc: 'Ожидает первый визит ТО',
+        filterKhLeft: 100,
+        levels: {
+          water: { current: 38, max: 38, unit: 'л' },
+          beans: { current: 4.0, max: 4.0, unit: 'кг' },
+          cups:  { current: 300, max: 300, unit: 'шт' },
+          milk:  { current: 2.0, max: 2.0, unit: 'кг' }
+        },
+        pins: { tech: 'test9527', admin: 'jn9527' },
+        landlord: 'Контакт арендодателя не заполнен',
+        consumption: {
+          month:     { beans: 0, water: 0, cups: 0, milk: 0, cocoa: 0 },
+          year:      { beans: 0, water: 0, cups: 0, milk: 0, cocoa: 0 },
+          fiveYears: { beans: 0, water: 0, cups: 0, milk: 0, cocoa: 0 }
+        }
+      });
+
+      selectedQrPointId = num;
+      saveState();
+      playBeep('ok');
+      renderAll();
+      showToast(`Точка №${num} добавлена в сеть`, 'success', `QR-наклейка svik-vending.ru/m/${num} готова`);
+    }
+
+    function downloadQrSticker(machineId) {
+      const m = state.machines.find(x => x.id === machineId);
+      if (!m) return;
+      const url = `https://svik-vending.ru${m.code}`;
+      const qrSvgInner = buildFallbackQrSvg(url, 230);
+      const fullSticker = `
+        <svg xmlns="http://www.w3.org/2000/svg" width="420" height="560" viewBox="0 0 420 560">
+          <rect width="420" height="560" rx="28" fill="#0d1117" stroke="#f59e0b" stroke-width="6"/>
+          <text x="210" y="56" text-anchor="middle" fill="#f59e0b" font-family="Arial, sans-serif" font-weight="800" font-size="26">SVIK VENDING</text>
+          <text x="210" y="88" text-anchor="middle" fill="#f0f6fc" font-family="Arial, sans-serif" font-weight="700" font-size="17">ВОЗВРАТ СБП И ПОДДЕРЖКА 24/7</text>
+          <g transform="translate(95, 115)">${qrSvgInner}</g>
+          <text x="210" y="395" text-anchor="middle" fill="#f59e0b" font-family="monospace" font-weight="700" font-size="27">svik-vending.ru${m.code}</text>
+          <text x="210" y="435" text-anchor="middle" fill="#f0f6fc" font-family="Arial, sans-serif" font-weight="700" font-size="16">${m.name}</text>
+          <text x="210" y="462" text-anchor="middle" fill="#8b949e" font-family="Arial, sans-serif" font-size="13">${m.address}</text>
+          <text x="210" y="502" text-anchor="middle" fill="#8b949e" font-family="Arial, sans-serif" font-size="13">Наведите камеру, если не выпал стакан</text>
+          <text x="210" y="524" text-anchor="middle" fill="#8b949e" font-family="Arial, sans-serif" font-size="13">или не прошёл напиток — вернём деньги по СБП</text>
+        </svg>
+      `;
+      const blob = new Blob([fullSticker], { type: 'image/svg+xml;charset=utf-8' });
+      const dlUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = dlUrl;
+      a.download = `QR_SVIK_${m.id}.svg`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(dlUrl);
+      showToast(`QR-наклейка ${m.code} скачана`, 'success');
+    }
+
+    function renderPointsTab() {
+      const nextId = String(state.machines.length + 1).padStart(2, '0');
+      const preview = state.machines.find(m => m.id === selectedQrPointId) || state.machines[0];
+      const fullQrUrl = `https://svik-vending.ru${preview.code}`;
+
+      return `
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <!-- Добавление новой точки -->
+          <div class="bg-[#0d1117] border border-[#30363d] rounded-2xl p-4 sm:p-6 space-y-4">
+            <div>
+              <h2 class="text-base sm:text-lg font-extrabold text-[#f0f6fc]">➕ Добавить новую точку в сеть</h2>
+              <p class="text-xs text-[#8b949e]">Автомат появится в «Светофоре» с готовой ссылкой для возвратов СБП</p>
+            </div>
+
+            <form onsubmit="createNewMachinePoint(event)" class="space-y-3.5">
+              <div class="grid grid-cols-3 gap-3">
+                <div>
+                  <label class="block text-xs text-[#8b949e] mb-1">Номер (/m/XX)</label>
+                  <input id="newPtNum" required maxlength="3" value="${nextId}" class="w-full px-3 py-2.5 rounded-xl bg-[#010409] border border-[#30363d] font-mono font-bold text-sm text-[#f59e0b]" />
+                </div>
+                <div class="col-span-2">
+                  <label class="block text-xs text-[#8b949e] mb-1">Модель кофемашины</label>
+                  <select id="newPtModel" class="w-full px-3 py-2.5 rounded-xl bg-[#010409] border border-[#30363d] text-sm text-[#f0f6fc]">
+                    <option value="Jetinno JL24">Jetinno JL24</option>
+                    <option value="Jetinno JL220">Jetinno JL220</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-xs text-[#8b949e] mb-1">Название точки</label>
+                <input id="newPtTitle" required placeholder="Например: Фитнес-клуб «Олимп»" class="w-full px-3 py-2.5 rounded-xl bg-[#010409] border border-[#30363d] text-sm text-[#f0f6fc]" />
+              </div>
+
+              <div>
+                <label class="block text-xs text-[#8b949e] mb-1">Адрес локации</label>
+                <input id="newPtAddr" required placeholder="Например: Михнево, ул. Советская, 10" class="w-full px-3 py-2.5 rounded-xl bg-[#010409] border border-[#30363d] text-sm text-[#f0f6fc]" />
+              </div>
+
+              <label class="flex items-center gap-2.5 bg-[#010409] border border-[#30363d] rounded-xl p-3 cursor-pointer">
+                <input id="newPtMilkshaker" type="checkbox" class="w-4 h-4 accent-[#f59e0b]" />
+                <span class="text-xs sm:text-sm font-medium text-[#f0f6fc]">На стойке установлен Милкшейкер</span>
+              </label>
+
+              <button type="submit" class="w-full py-3.5 rounded-xl bg-[#f59e0b] hover:bg-[#d97706] text-[#010409] font-extrabold text-sm cursor-pointer shadow-lg shadow-[#f59e0b]/15">
+                Добавить точку и создать QR
+              </button>
+            </form>
+          </div>
+
+          <!-- Предпросмотр и скачивание QR-наклейки -->
+          <div class="bg-[#0d1117] border border-[#30363d] rounded-2xl p-4 sm:p-6 flex flex-col items-center justify-between text-center space-y-4">
+            <div class="w-full flex items-center justify-between gap-2">
+              <span class="text-xs font-bold uppercase tracking-wider text-[#8b949e]">Наклейка на автомат</span>
+              <select onchange="selectedQrPointId=this.value; renderAll();" class="px-2.5 py-1.5 rounded-xl bg-[#010409] border border-[#30363d] text-xs font-mono text-[#f59e0b]">
+                ${state.machines.map(m => `<option value="${m.id}" ${m.id === preview.id ? 'selected' : ''}>${m.code} — ${m.name}</option>`).join('')}
+              </select>
+            </div>
+
+            <div class="bg-[#010409] border-2 border-[#f59e0b] rounded-3xl p-5 max-w-xs w-full space-y-3 shadow-2xl">
+              <div class="font-extrabold text-base tracking-wide text-[#f59e0b]">SVIK VENDING</div>
+              <div class="text-xs font-bold text-[#f0f6fc]">ВОЗВРАТ СБП И ПОДДЕРЖКА 24/7</div>
+              <div class="flex justify-center py-1">
+                <div class="qr-box bg-white p-2 rounded-xl" data-qr-payload="${fullQrUrl}" data-qr-size="148"></div>
+              </div>
+              <div class="font-mono font-extrabold text-lg text-[#f59e0b]">svik-vending.ru${preview.code}</div>
+              <div class="text-xs font-bold text-[#f0f6fc]">${preview.name}</div>
+              <div class="text-[11px] text-[#8b949e] leading-snug">
+                Наведите камеру телефона, если не выпал стакан или не прошёл напиток — вернём деньги по СБП
+              </div>
+            </div>
+
+            <button onclick="downloadQrSticker('${preview.id}')" class="w-full sm:w-auto px-6 py-3 rounded-xl bg-[#161b22] hover:bg-[#30363d] border border-[#f59e0b]/50 text-[#f59e0b] font-bold text-sm cursor-pointer">
+              ⬇ Скачать QR-наклейку (SVG)
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // ОБЩИЕ МОДАЛКИ И ГЛАВНЫЙ РЕНДЕР
+    // =========================================================================
+    function openGenericModal(html) {
+      document.getElementById('genericModalContent').innerHTML = html;
+      document.getElementById('genericModal').classList.remove('hidden');
+    }
+
+    function closeGenericModal() {
+      document.getElementById('genericModal').classList.add('hidden');
+    }
+
+    function renderAll() {
+      renderNavigation();
+      const root = document.getElementById('appRoot');
+      switch (state.activeTab) {
+        case 'traffic': root.innerHTML = renderTrafficTab(); break;
+        case 'tickets': root.innerHTML = renderTicketsTab(); break;
+        case 'stock':   root.innerHTML = renderStockTab();   break;
+        case 'visits':  root.innerHTML = renderVisitsTab();  break;
+        case 'points':  root.innerHTML = renderPointsTab();  break;
+        default:        root.innerHTML = renderTrafficTab();
+      }
+      hydrateQrContainers();
+    }
+
+    renderAll();
+  </script>
+</body>
+</html>
